@@ -1036,6 +1036,23 @@ class BookingRoom(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 
 
+class RoomUpcomingRate(models.Model):
+    room_type = models.ForeignKey(RoomType, on_delete=models.CASCADE, related_name="upcoming_rates")
+    start_date = models.DateField()
+    local_base_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    local_usd_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    foreign_base_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    foreign_usd_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    previous_prices = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["start_date", "id"]
+        constraints = [models.UniqueConstraint(fields=["room_type"], condition=models.Q(applied_at__isnull=True), name="one_pending_upcoming_room_rate")]
+
+
 class RoomSeasonalRate(models.Model):
     room_type = models.ForeignKey(RoomType, on_delete=models.CASCADE, related_name="seasonal_rates")
     name = models.CharField(max_length=120, blank=True, default="")

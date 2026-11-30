@@ -1094,7 +1094,7 @@ def availability_for_hotels(
         booking_enabled=True,
         core_active=True,
         room_price_setup=True,
-    ).select_related("hotel").prefetch_related("meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates").order_by("hotel_id", "id"))
+    ).select_related("hotel").prefetch_related("meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates", "upcoming_rates").order_by("hotel_id", "id"))
     room_type_ids = [room_type.id for room_type in room_types]
     inventory = {
         (row.room_type_id, row.stay_date): row
@@ -1191,6 +1191,8 @@ def availability_for_hotels(
                 original_base, original_usd, _, _ = effective_room_amounts(
                     room_type, original_base, original_usd, discounts, day, guest_market, plan.currency,
                 )
+                if original_base is None or original_base <= 0:
+                    break
                 guest_prices = guest_price_fields(original_base, base_price)
                 nightly.append({
                     **guest_prices,
@@ -1205,6 +1207,8 @@ def availability_for_hotels(
                     "display_price": _display_amount(base_price, usd_price, selected_display_currency),
                     "price": base_price,
                 })
+            if len(nightly) != len(dates):
+                continue
             extra_base, extra_usd = extra_bed_amounts(room_type, guest_market)
             extra_payload = extra_bed_price_payload(room_type, guest_market, display_currency)
             room_plans.append({
@@ -1470,7 +1474,7 @@ def _room_rate_segments(nights):
     for day, unit_price, snapshot in nights:
         signature = (
             unit_price, snapshot.get("seasonal_rate_id"), snapshot.get("seasonal_rate_name"),
-            snapshot.get("has_discount", False),
+            snapshot.get("has_discount", False), snapshot.get("regular_rate_id"),
         )
         if segments and segments[-1]["signature"] == signature and segments[-1]["end"] + timedelta(days=1) == day:
             segments[-1]["end"] = day
@@ -1490,8 +1494,17 @@ def _room_rate_labels(segments):
         (snapshot.get("is_seasonal", False), snapshot.get("seasonal_rate_id"))
         for snapshot in snapshots
     }) > 1
-    split_rates = show_discount or any(snapshot.get("is_seasonal") for snapshot in snapshots)
+    split_rates = show_discount or any(snapshot.get("is_seasonal") for snapshot in snapshots) or len({snapshot.get("regular_rate_id") for snapshot in snapshots}) > 1
     return split_rates, show_discount, show_season
+
+
+def _regular_transition_label(snapshot, segments):
+    ids = {segment["snapshot"].get("regular_rate_id") for segment in segments}
+    if len(ids) < 2:
+        return ""
+    if snapshot.get("is_seasonal"):
+        return " (Seasonal)"
+    return " (New Rate)" if snapshot.get("regular_rate_id") else " (Current Rate)"
 
 
 def estimate_booking(data):
@@ -1565,7 +1578,7 @@ def estimate_booking(data):
             quantity,
         )
         rate_plan.room_type = room_type
-        prefetch_related_objects([room_type], "seasonal_rates")
+        prefetch_related_objects([room_type], "seasonal_rates", "upcoming_rates")
         discounts = list(room_type.price_discounts.all())
         daily_rate_rows = {row.stay_date: row for row in DailyRate.objects.filter(rate_plan=rate_plan, stay_date__in=dates)}
         periods = _period_by_date(rate_plan, dates)
@@ -1578,6 +1591,8 @@ def estimate_booking(data):
         for day in dates:
             rule = daily_rate_rows.get(day) or periods.get(day)
             original_price, _, unit_price, usd_display_price = _effective_rate_amounts(rule, rate_plan, day, guest_market, discounts)
+            if original_price is None:
+                raise ValidationError({"rooms": "The selected market has no regular price for a stay date."})
             extra_bed_total = extra_bed_amounts(room_type, guest_market)[0] * extra_beds
             meal_plan_night_total = sum((
                 _meal_plan_nightly_total(link, plan, guest_market, quantity)
@@ -1636,10 +1651,16 @@ def estimate_booking(data):
                     label += f" ({season_name})"
                 if show_discount_label and snapshot["has_discount"]:
                     label += " (Discount)"
+                label += _regular_transition_label(snapshot, segments)
                 summary_items.append({
                     **room_summary,
                     "label": label,
-                    "desc": label,
+                    "desc": (
+                        f"{quantity} x {count} Night{'s' if count != 1 else ''} x "
+                        f"{format_money(segment['unit_price'], hotel.base_currency)}"
+                        f"{_regular_transition_label(snapshot, segments)}"
+                        if _regular_transition_label(snapshot, segments) else label
+                    ),
                     "night_count": count,
                     "stay_from": segment["start"],
                     "stay_to": segment["end"],
@@ -1958,7 +1979,7 @@ def create_booking(data, idempotency_key=None):
             option_total=option_total,
         )
         rate_plan.room_type = room_type
-        prefetch_related_objects([room_type], "seasonal_rates")
+        prefetch_related_objects([room_type], "seasonal_rates", "upcoming_rates")
         discounts = list(room_type.price_discounts.all())
         daily_rate_rows = {row.stay_date: row for row in DailyRate.objects.filter(rate_plan=rate_plan, stay_date__in=dates)}
         periods = _period_by_date(rate_plan, dates)
@@ -1979,6 +2000,8 @@ def create_booking(data, idempotency_key=None):
         for day in dates:
             rule = daily_rate_rows.get(day) or periods.get(day)
             original_price, _, unit_price, _ = _effective_rate_amounts(rule, rate_plan, day, guest_market, discounts)
+            if original_price is None:
+                raise ValidationError({"rooms": "The selected market has no regular price for a stay date."})
             rate_snapshot = seasonal_price_metadata(room_type, day, guest_market)
             rate_snapshot["has_discount"] = original_price is not None and unit_price < original_price
             extra_bed_total = extra_bed_amounts(room_type, booking.guest_market)[0] * requested.get("extra_beds", 0)
@@ -2404,6 +2427,7 @@ def _booking_charge_lines(booking):
                 season_name = segment["snapshot"].get("seasonal_rate_name")
                 title = f"{room_name} ({season_name})" if season_name and show_season_name else room_name
                 discount_label = " (Discount)" if show_discount_label and segment["snapshot"].get("has_discount") else ""
+                discount_label += _regular_transition_label(segment["snapshot"], segments)
                 stay_description = f"{qty} x {count} Night{'s' if count != 1 else ''}"
                 total = segment["unit_price"] * count * qty
                 lines.append({

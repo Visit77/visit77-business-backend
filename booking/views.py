@@ -472,7 +472,7 @@ class PublicOTARoomTypeCatalogView(APIView):
                     distinct=True,
                 ),
             ).select_related("hotel").prefetch_related(
-                "meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates",
+                "meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates", "upcoming_rates",
                 Prefetch(
                     "rate_plans",
                     queryset=RatePlan.objects.filter(is_active=True).order_by("guest_market", "code", "id"),
@@ -543,7 +543,7 @@ class PublicHotelRoomTypeCatalogView(APIView):
             )
             .select_related("hotel")
             .prefetch_related(
-                "meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates",
+                "meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates", "upcoming_rates",
                 Prefetch(
                     "rate_plans",
                     queryset=RatePlan.objects.filter(is_active=True).order_by("guest_market", "code", "id"),
@@ -2937,10 +2937,15 @@ class OTARecordListView(APIView):
             "booking__invoices",
             "booking__payments",
         ).order_by(
-            "-booking__created_at",
+            "-booking__check_in",
             "-id",
         )
 
+        try:
+            zone = ZoneInfo(hotel.timezone or "Asia/Yangon")
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = ZoneInfo("Asia/Yangon")
+        today = timezone.localdate(timezone=zone)
         records = []
         for booking_room in booking_rooms:
             booking = booking_room.booking
@@ -3001,6 +3006,11 @@ class OTARecordListView(APIView):
                 for invoice in booking.invoices.all()
             ]
             divisor = booking.nights * booking_room.quantity
+            date_status = (
+                "upcoming" if today < booking.check_in
+                else "past" if today >= booking.check_out
+                else "active"
+            )
             records.append({
                 "booking_room_id": booking_room.id,
                 "assignment_id": primary_assignment.id if primary_assignment else None,
@@ -3029,6 +3039,8 @@ class OTARecordListView(APIView):
                 "booking_code": booking.booking_code,
                 "booking_reference": booking.reference,
                 "booking_status": booking.status,
+                "check_in_date_status": date_status,
+                "check_in_date_color": {"upcoming": "yellow", "active": "blue", "past": "grey"}[date_status],
                 "source": booking.source,
                 "check_in": booking.check_in,
                 "check_out": booking.check_out,
@@ -3062,7 +3074,7 @@ class OTARecordListView(APIView):
         records = self._booking_room_records(request, hotel)
         return success({
             "inventory_mode": hotel.inventory_mode,
-            "ordering": "-created_at",
+            "ordering": "-check_in",
             "count": len(records),
             "rooms": records,
         })
@@ -4460,7 +4472,7 @@ class RoomTypeViewSet(RoomPricingMixin, AdminModelViewSet):
     queryset = RoomType.objects.select_related("hotel")
     serializer_class = RoomTypeSerializer
     filterset_fields = ["hotel", "core_room_type_id", "booking_enabled", "core_active"]
-    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
     business_lookup = "hotel__core_business_id"
 
     def get_queryset(self):
@@ -4510,7 +4522,7 @@ class RoomTypeViewSet(RoomPricingMixin, AdminModelViewSet):
             ),
         ).order_by(ota_order, "building", "floor", "room_number", "id")
         return queryset.prefetch_related(
-            "meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates",
+            "meal_plan_links", "meal_plan_links__meal_plan", "price_discounts", "seasonal_rates", "upcoming_rates",
             Prefetch(
                 "physical_rooms",
                 queryset=room_queryset,

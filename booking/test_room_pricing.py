@@ -352,6 +352,35 @@ class RoomPricingTests(TestCase):
                     else:
                         self.assertIsNone(child)
 
+    @override_settings(BOOKING_ADMIN_API_KEY='key')
+    def test_ota_records_sort_by_check_in_and_show_date_status_in_hotel_timezone(self):
+        from datetime import datetime, timezone as dt_timezone
+        from booking.models import BookingRoom
+        instant = datetime(2026, 11, 30, 18, 0, tzinfo=dt_timezone.utc)
+        self.hotel.timezone = 'Asia/Yangon'
+        self.hotel.save(update_fields=['timezone'])
+        today = instant.date() + timedelta(days=1)
+        for mode in (Hotel.InventoryMode.ROOM_TYPE_COUNT, Hotel.InventoryMode.PHYSICAL_ROOM):
+            self.hotel.inventory_mode = mode
+            self.hotel.save(update_fields=['inventory_mode'])
+            for index, (offset, nights) in enumerate(((0, 2), (3, 2), (-2, 2), (-1, 3))):
+                booking = Booking.objects.create(hotel=self.hotel, reference=f'{mode}-{index}',
+                    source=Booking.Source.OTA, inventory_mode=mode, status=Booking.Status.CONFIRMED,
+                    check_in=today + timedelta(days=offset), check_out=today + timedelta(days=offset+nights),
+                    contact_name='Guest', contact_phone='0912345')
+                BookingRoom.objects.create(booking=booking, room_type=self.room_type,
+                    rate_plan=self.plan, quantity=1, total=1000)
+            with patch('django.utils.timezone.now', return_value=instant):
+                response = self.admin_client().get('/api/v1/admin/ota-records/')
+            self.assertEqual(response.status_code, 200, response.data)
+            data = response.data['data']
+            self.assertEqual(data['ordering'], '-check_in')
+            self.assertEqual([row['check_in_date_status'] for row in data['rooms']],
+                             ['upcoming', 'active', 'active', 'past'])
+            self.assertEqual([row['check_in_date_color'] for row in data['rooms']],
+                             ['yellow', 'blue', 'blue', 'grey'])
+            self.assertTrue(all(row['booking_status'] == 'confirmed' for row in data['rooms']))
+
     def test_extra_bed_markets_are_independent_and_preserve_zero(self):
         from booking.room_pricing import extra_bed_amounts, extra_bed_price_payload
         self.room_type.extra_bed_local_mmk_price = Decimal('20000')

@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
-from booking.models import RoomPriceDiscount, RoomSeasonalRate
+from booking.models import RoomPriceDiscount, RoomSeasonalRate, RoomUpcomingRate
 
 PRICE_FIELDS = ("local_mmk_price", "local_usd_price", "foreign_mmk_price", "foreign_usd_price")
 API_PRICE_FIELDS = tuple(field.replace("_mmk_", "_base_") for field in PRICE_FIELDS)
@@ -206,3 +206,38 @@ class RoomSeasonalRateSerializer(BasePriceFieldNamesMixin, serializers.ModelSeri
             RoomType.objects.select_for_update().get(pk=self.context['room_type'].pk)
             self._set_default_name(validated_data)
             return super().update(instance, validated_data)
+
+
+class RoomUpcomingRateSerializer(serializers.ModelSerializer):
+    base_currency = serializers.CharField(source="room_type.hotel.base_currency", read_only=True)
+
+    class Meta:
+        model = RoomUpcomingRate
+        fields = ["id", "start_date", *SEASONAL_PRICE_FIELDS, "base_currency", "applied_at"]
+        read_only_fields = ["id", "applied_at"]
+        extra_kwargs = {field: {"min_value": Decimal("0"), "required": False, "allow_null": True} for field in SEASONAL_PRICE_FIELDS}
+
+    def validate(self, attrs):
+        from booking.room_pricing import room_price_today
+        room = self.context["room_type"]
+        if not room.room_price_setup:
+            raise serializers.ValidationError("Set the normal room price first.")
+        if self.instance and self.instance.applied_at:
+            raise serializers.ValidationError("Applied rates cannot be edited.")
+        start = attrs.get("start_date", getattr(self.instance, "start_date", None))
+        if start is None or start <= room_price_today(room):
+            raise serializers.ValidationError({"start_date": "Must be a future date in the hotel timezone."})
+        pending = room.upcoming_rates.filter(applied_at__isnull=True)
+        if self.instance:
+            pending = pending.exclude(pk=self.instance.pk)
+        if pending.exists():
+            raise serializers.ValidationError("Edit or delete the existing upcoming rate first.")
+        if self.instance is None:
+            for field in SEASONAL_PRICE_FIELDS:
+                attrs.setdefault(field, getattr(room, field.replace("_base_", "_mmk_")))
+        if not any(attrs.get(field, getattr(self.instance, field, None)) is not None for field in SEASONAL_PRICE_FIELDS):
+            raise serializers.ValidationError("Set at least one upcoming room price.")
+        return attrs
+
+    def create(self, validated_data):
+        return RoomUpcomingRate.objects.create(room_type=self.context["room_type"], **validated_data)

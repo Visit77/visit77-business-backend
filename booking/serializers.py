@@ -600,6 +600,20 @@ class RoomBoardQuerySerializer(serializers.Serializer):
 
 
 class RoomTypeSerializer(serializers.ModelSerializer):
+    upcoming_rates = serializers.SerializerMethodField()
+
+    def get_upcoming_rates(self, obj):
+        from booking.room_pricing_serializers import RoomUpcomingRateSerializer
+        return RoomUpcomingRateSerializer(
+            [row for row in obj.upcoming_rates.all() if row.applied_at is None], many=True,
+        ).data
+
+    def to_representation(self, instance):
+        from booking.room_pricing import apply_due_upcoming_rates
+        if apply_due_upcoming_rates(instance.id):
+            instance.refresh_from_db()
+        return super().to_representation(instance)
+
     extra_bed_price_set_up = serializers.BooleanField(read_only=True)
     local_base_price = serializers.DecimalField(source='local_mmk_price', max_digits=14, decimal_places=2, read_only=True, allow_null=True)
     foreign_base_price = serializers.DecimalField(source='foreign_mmk_price', max_digits=14, decimal_places=2, read_only=True, allow_null=True)

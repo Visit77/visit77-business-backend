@@ -443,3 +443,9 @@ def send_remittance_paid_email_task(remittance_id, paid_at):
             metadata={"paid_at": paid_at},
         )
         return True
+
+
+@shared_task
+def apply_upcoming_room_rates_task():
+    from booking.room_pricing import apply_due_upcoming_rates
+    return {"applied": apply_due_upcoming_rates()}

@@ -4,13 +4,16 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import MethodNotAllowed, NotFound
 
 from booking.models import RoomPriceDiscount, RoomType
-from booking.room_pricing import sync_market_price, visible_room_discounts, room_price_today
-from booking.room_pricing_serializers import RoomSeasonalRateSerializer, EXTRA_BED_PRICE_FIELDS, ExtraBedPriceSetupSerializer, PRICE_FIELDS, RoomPriceDiscountSerializer, RoomPriceSetupSerializer
+from booking.room_pricing import apply_due_upcoming_rates, sync_market_price, visible_room_discounts, room_price_today
+from booking.room_pricing_serializers import RoomUpcomingRateSerializer, RoomSeasonalRateSerializer, EXTRA_BED_PRICE_FIELDS, ExtraBedPriceSetupSerializer, PRICE_FIELDS, RoomPriceDiscountSerializer, RoomPriceSetupSerializer
 from booking.serializers import RatePlanSerializer
 from config.response_formatter import success
 
 
 class RoomPricingMixin:
+    def destroy(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
     def create(self, request, *args, **kwargs):
         raise MethodNotAllowed(request.method)
 
@@ -24,6 +27,7 @@ class RoomPricingMixin:
         return {
             "room_type_id": room_type.id, "core_room_type_id": room_type.core_room_type_id,
             "room_price_setup": room_type.room_price_setup,
+            "upcoming_rates": RoomUpcomingRateSerializer(room_type.upcoming_rates.filter(applied_at__isnull=True), many=True).data,
             "extra_bed_price_set_up": room_type.extra_bed_price_set_up,
             "base_currency": room_type.hotel.base_currency,
             "seasonal_rates": RoomSeasonalRateSerializer(
@@ -44,6 +48,8 @@ class RoomPricingMixin:
     @transaction.atomic
     def room_price(self, request, pk=None):
         room_type = RoomType.objects.select_for_update().select_related("hotel").get(pk=self.get_object().pk)
+        if apply_due_upcoming_rates(room_type.id):
+            room_type.refresh_from_db()
         if request.method != "GET":
             serializer = RoomPriceSetupSerializer(data=request.data, context={"room_type": room_type})
             serializer.is_valid(raise_exception=True)
@@ -163,3 +169,37 @@ class RoomPricingMixin:
             rate.ended_at = timezone.now()
             rate.save(update_fields=['ended_at'])
         return success(RoomSeasonalRateSerializer(rate).data)
+
+    @action(detail=True, methods=["get", "post"], url_path="upcoming-rates")
+    @transaction.atomic
+    def upcoming_rates(self, request, pk=None):
+        room = RoomType.objects.select_for_update().select_related("hotel").get(pk=self.get_object().pk)
+        if apply_due_upcoming_rates(room.id):
+            room.refresh_from_db()
+        if request.method == "GET":
+            return success({"room_type_id": room.id, "upcoming_rates": RoomUpcomingRateSerializer(
+                room.upcoming_rates.filter(applied_at__isnull=True), many=True).data})
+        serializer = RoomUpcomingRateSerializer(data=request.data, context={"room_type": room})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return success(serializer.data, status_code=201, status=201)
+
+    @action(detail=True, methods=["get", "patch", "put", "delete"], url_path=r"upcoming-rates/(?P<upcoming_id>[0-9]+)")
+    @transaction.atomic
+    def upcoming_rate_detail(self, request, pk=None, upcoming_id=None):
+        room = RoomType.objects.select_for_update().select_related("hotel").get(pk=self.get_object().pk)
+        if apply_due_upcoming_rates(room.id):
+            room.refresh_from_db()
+        rate = room.upcoming_rates.filter(pk=upcoming_id, applied_at__isnull=True).first()
+        if rate is None:
+            raise NotFound("Upcoming rate was not found or has already been applied.")
+        if request.method == "DELETE":
+            rate.delete()
+            return success([])
+        serializer = RoomUpcomingRateSerializer(rate, context={"room_type": room})
+        if request.method != "GET":
+            serializer = RoomUpcomingRateSerializer(rate, data=request.data,
+                partial=request.method == "PATCH", context={"room_type": room})
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+        return success(serializer.data)

@@ -5966,7 +5966,7 @@ class BookingApiTests(BookingServiceTests):
         self.assertEqual(room_type_row["selected_count"], 0)
         self.assertEqual(room_type_row["rooms"], [])
 
-    def test_ota_record_list_is_flat_created_first_and_keeps_same_room_bookings(self):
+    def test_ota_record_list_is_flat_check_in_first_and_keeps_same_room_bookings(self):
         ota_room = PhysicalRoom.objects.create(
             hotel=self.hotel,
             room_type=self.room_type,
@@ -6040,7 +6040,7 @@ class BookingApiTests(BookingServiceTests):
 
         self.assertEqual(response.status_code, 200, response.data)
         data = response.data["data"]
-        self.assertEqual(data["ordering"], "-created_at")
+        self.assertEqual(data["ordering"], "-check_in")
         self.assertEqual(data["count"], 3)
         self.assertEqual(
             [record["booking_reference"] for record in data["rooms"]],

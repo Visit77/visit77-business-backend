@@ -174,6 +174,10 @@ CELERY_TASK_ROUTES = {
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_BEAT_SCHEDULE = {
+    "apply-upcoming-room-rates": {
+        "task": "booking.tasks.apply_upcoming_room_rates_task",
+        "schedule": crontab(minute="*"),
+    },
     "expire-unpaid-booking-holds-every-minute": {
         "task": "booking.tasks.expire_booking_holds_task",
         "schedule": crontab(minute="*"),

@@ -151,7 +151,62 @@ def seasonal_rate(room_type, stay_date):
                  if rate.ended_at is None and rate.start_date <= stay_date <= rate.end_date), None)
 
 
+def upcoming_regular_amounts(room_type, stay_date, market, base, usd, currency):
+    """Resolve future changes before promotion, retaining the pre-promotion boundary."""
+    from decimal import Decimal
+    if market not in {"local", "foreign"}:
+        return base, usd
+    rows = list(room_type.upcoming_rates.all())
+    pending = [row for row in rows if row.applied_at is None and row.start_date <= stay_date]
+    if pending:
+        row = max(pending, key=lambda row: (row.start_date, row.id))
+        return getattr(row, f"{market}_{'usd' if currency == 'USD' else 'base'}_price"), getattr(row, f"{market}_usd_price")
+    later = [row for row in rows if row.applied_at and row.start_date > stay_date]
+    if later:
+        row = min(later, key=lambda row: (row.start_date, row.id))
+        def old(suffix):
+            value = row.previous_prices.get(f"{market}_{suffix}_price")
+            return Decimal(value) if value is not None else None
+        return old('usd' if currency == 'USD' else 'mmk'), old('usd')
+    return base, usd
+
+
+def regular_rate_metadata(room_type, stay_date):
+    rows = [row for row in room_type.upcoming_rates.all() if row.start_date <= stay_date]
+    row = max(rows, key=lambda row: (row.start_date, row.id)) if rows else None
+    return {"regular_rate_id": row.id if row else None,
+            "regular_rate_start_date": str(row.start_date) if row else None}
+
+
+def apply_due_upcoming_rates(room_type_id=None):
+    from datetime import timedelta
+    from django.db import transaction
+    from django.utils import timezone
+    from booking.models import RoomType
+    fields = ("local_mmk_price", "local_usd_price", "foreign_mmk_price", "foreign_usd_price")
+    rooms = RoomType.objects.filter(upcoming_rates__applied_at__isnull=True,
+                                   upcoming_rates__start_date__lte=timezone.now().date() + timedelta(days=1))
+    if room_type_id is not None:
+        rooms = rooms.filter(pk=room_type_id)
+    applied = 0
+    for room_id in rooms.values_list("id", flat=True).distinct():
+        with transaction.atomic():
+            room = RoomType.objects.select_for_update().select_related("hotel").get(pk=room_id)
+            for row in room.upcoming_rates.select_for_update().filter(applied_at__isnull=True, start_date__lte=room_price_today(room)):
+                row.previous_prices = {field: str(getattr(room, field)) if getattr(room, field) is not None else None for field in fields}
+                for field in fields:
+                    setattr(room, field, getattr(row, field.replace("_mmk_", "_base_")))
+                room.save(update_fields=list(fields))
+                for market in ("local", "foreign"):
+                    sync_market_price(room, market)
+                row.applied_at = timezone.now()
+                row.save(update_fields=["applied_at", "previous_prices", "updated_at"])
+                applied += 1
+    return applied
+
+
 def effective_room_amounts(room_type, base, usd, discounts, stay_date, market, currency):
+    base, usd = upcoming_regular_amounts(room_type, stay_date, market, base, usd, currency)
     discounted_base, discounted_usd = discounted_room_amounts(base, usd, discounts, stay_date, market, currency)
     season = seasonal_rate(room_type, stay_date)
     if season and market in {"local", "foreign"}:
@@ -170,5 +225,5 @@ def seasonal_price_metadata(room_type, stay_date, market, currency=None):
     season = seasonal_rate(room_type, stay_date)
     field = f"{market}_{'usd' if currency == 'USD' and room_type.hotel.base_currency != 'USD' else 'base'}_price"
     applies = bool(season and market in {"local", "foreign"} and getattr(season, field) is not None)
-    return {"is_seasonal": applies, "seasonal_rate_id": season.id if applies else None,
+    return {**regular_rate_metadata(room_type, stay_date), "is_seasonal": applies, "seasonal_rate_id": season.id if applies else None,
             "seasonal_rate_name": season.name if applies else None}

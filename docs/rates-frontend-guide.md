@@ -738,3 +738,43 @@ the two display amounts. Availability `extra_bed_price` also contains its own
 rates are optional display values. A positive USD-only rate requires an MMK
 rate before booking. Paid extra beds require an MMK booking because each invoice
 uses one currency.
+
+## Upcoming regular room rate
+
+A room type can have one pending regular price change. Its `start_date` must be a
+future date in the hotel's timezone; there is no end date. Normal price setup is
+required. These APIs use the Booking room type ID, not the Core room type ID.
+
+```http
+POST /api/v1/admin/room-types/{room_type_id}/upcoming-rates/
+Content-Type: application/json
+X-Booking-Admin-Key: <key>
+X-Booking-Business-ID: <core_business_id>
+
+{
+  "start_date": "2027-01-01",
+  "local_base_price": "150000",
+  "local_usd_price": "50",
+  "foreign_base_price": "200000",
+  "foreign_usd_price": "70"
+}
+```
+
+- `GET .../upcoming-rates/`: pending rates in `data.upcoming_rates`.
+- `GET/PATCH/PUT/DELETE .../upcoming-rates/{id}/`: read, edit or cancel a pending change.
+- Room type list/detail and `room-price/` also expose `upcoming_rates`.
+- Omitted prices on creation retain the current configured value; explicit `null`
+  clears that currency. PATCH retains omitted scheduled values. `0` is valid.
+- Future stays use the scheduled price starting on `start_date`, even before the
+  calendar reaches that day. Seasonal prices override the regular price on their
+  applicable dates; ordinary discounts continue under the existing pricing rules.
+- Celery beat/worker must run. `booking.tasks.apply_upcoming_room_rates_task` runs
+  every minute, promotes due prices into the normal room prices and synchronizes
+  default rate plans. Admin room-price reads also catch up overdue changes.
+- Applied rows disappear from the pending list and cannot be edited or deleted;
+  they remain internally for history. Existing booking nightly prices stay fixed.
+- Mixed stays split estimate summary rows and invoice/PDF descriptions into
+  `(Current Rate)`, `(New Rate)` and `(Seasonal)` segments. Mobile should render
+  each summary row's `desc` and `formatted_amount`.
+
+Deploy migration `0091_roomupcomingrate`, then restart web, Celery worker and beat.

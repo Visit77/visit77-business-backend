@@ -44,7 +44,7 @@ def minimum_room_prices_today(business_ids, guest_market="local", display_curren
     rooms = list(RoomType.objects.filter(
         hotel_id__in=price_dates, core_active=True, booking_enabled=True, room_price_setup=True,
     ).select_related("hotel").prefetch_related(
-        "price_discounts", "seasonal_rates", Prefetch("rate_plans", queryset=RatePlan.objects.filter(
+        "price_discounts", "seasonal_rates", "upcoming_rates", Prefetch("rate_plans", queryset=RatePlan.objects.filter(
             is_active=True, guest_market__in=[guest_market, "all"],
         ).order_by("id")),
     ).order_by("id"))
