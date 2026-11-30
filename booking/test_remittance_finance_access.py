@@ -65,3 +65,18 @@ class RemittanceFinanceAccessTests(TestCase):
         self.assertEqual(self.client.patch(base + follow_up, {"note": "Changed"}, format="json").status_code, 403)
         core.return_value = {"finance_access": False}
         self.assertEqual(self.client.get(base + follow_up).status_code, 403)
+
+    @patch("booking.integrations.core.CoreClient.get", return_value={"finance_access": True})
+    def test_finance_can_read_detail_export_pdf_and_revocation_is_enforced(self, core):
+        from booking.models import OTARemittance
+        hotel = Hotel.objects.create(core_business_id=78, name="Finance Hotel", package="ota")
+        record = OTARemittance.objects.create(hotel=hotel, period_from=date(2026, 11, 1),
+            period_to=date(2026, 11, 7))
+        base = f"/api/v1/superadmin/remittances/{record.id}/"
+        for suffix in ("", "export/", "pdf/"):
+            response = self.client.get(base + suffix)
+            self.assertEqual(response.status_code, 200, suffix)
+            response.close()
+        core.return_value = {"finance_access": False}
+        for suffix in ("", "export/", "pdf/"):
+            self.assertEqual(self.client.get(base + suffix).status_code, 403, suffix)

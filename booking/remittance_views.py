@@ -1464,7 +1464,8 @@ class SuperAdminRemittanceHistoryView(APIView):
 
 class SuperAdminRemittanceDetailView(APIView):
     authentication_classes = [CoreJWTAuthentication]
-    permission_classes = [IsCoreSuperAdmin]
+    permission_classes = [IsCoreRemittanceFinance]
+    finance_read_only = True
 
     export = False
 
@@ -1482,7 +1483,8 @@ class SuperAdminRemittanceDetailView(APIView):
 
 class SuperAdminRemittancePDFView(APIView):
     authentication_classes = [CoreJWTAuthentication]
-    permission_classes = [IsCoreSuperAdmin]
+    permission_classes = [IsCoreRemittanceFinance]
+    finance_read_only = True
 
     def get(self, request, remittance_id):
         record = OTARemittance.objects.filter(id=remittance_id).first()

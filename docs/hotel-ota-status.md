@@ -31,7 +31,8 @@ The response is the booking payload, including `hotel_ota_status`,
 `hotel_ota_status_label`, `hotel_ota_note`, `hotel_ota_inventory_released` and
 `hotel_ota_status_updated_at`. OTA records, PMS booking detail/room-board records
 and superadmin booking records expose this annotation. Remittance collection and
-ledger items include the annotation plus `note`; the PDF has a Note column.
+ledger items include the annotation plus `note`; `note` and the PDF Note column
+show only the status label (No Show, Cancel, Refund), without the custom note.
 
 `GET` the same endpoint for current status and the chronological action history
 (newest first), including actor ID when authentication supplies one. Changes are

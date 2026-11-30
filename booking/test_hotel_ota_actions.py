@@ -60,7 +60,7 @@ class HotelOTAActionTests(TestCase):
             self.assertTrue(self.booking.hotel_ota_inventory_released)
             self.assertEqual(self.booking.status, 'confirmed')
             self.assertEqual(self.booking.grand_total, 2000)
-            self.assertEqual(self.booking.hotel_ota_remittance_note, f'{status.title()}: Hotel request')
+            self.assertEqual(self.booking.hotel_ota_remittance_note, status.title())
             self.assertFalse(self.booking.payments.exists())
         rows = self.client.get('/api/v1/admin/ota-records/').data['data']['rooms']
         self.assertEqual(rows[0]['hotel_ota_status'], 'refund')
@@ -117,7 +117,7 @@ class HotelOTAActionTests(TestCase):
         self.booking.refresh_from_db()
         item.booking = self.booking
         ledger.booking = self.booking
-        self.assertIn('Refund:', _remittance_item_data(statement, item)['note'])
+        self.assertEqual(_remittance_item_data(statement, item)['note'], 'Refund')
         self.assertEqual(_ledger_item_data(self.hotel, ledger)['hotel_ota_status'], 'refund')
         statement.refresh_from_db()
         payment.refresh_from_db()

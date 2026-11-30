@@ -953,7 +953,7 @@ class Booking(models.Model):
     @property
     def hotel_ota_remittance_note(self):
         label = self.get_hotel_ota_status_display() if self.hotel_ota_status else ""
-        return f"{label}: {self.hotel_ota_note}" if label and self.hotel_ota_note else label
+        return label
 
     inventory_mode = models.CharField(
         max_length=24,
