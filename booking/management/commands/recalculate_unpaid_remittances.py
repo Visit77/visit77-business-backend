@@ -6,7 +6,7 @@ from booking.remittance_services import recalculate_unpaid_remittance, unpaid_re
 
 class Command(BaseCommand):
     help = (
-        "Recalculate unpaid OTA remittances deducting tax and commission from payout. "
+        "Recalculate unpaid OTA remittances with tax included in hotel payout and excluded from commission base. "
         "Preserves stored rate, refunds, adjustments and ledger items. "
         "Changed checked statements return to pending for recheck."
     )
