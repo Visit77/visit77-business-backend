@@ -9134,6 +9134,30 @@ class BookingApiTests(BookingServiceTests):
         })
 
 
+    def test_superadmin_ota_booking_date_filter_presets(self):
+        from datetime import datetime, timezone as dt_timezone
+        instant = datetime(2026, 11, 25, 12, 0, tzinfo=dt_timezone.utc)
+        zone = timezone.get_current_timezone()
+        today = timezone.localdate(instant)
+        dates = [today, today - timedelta(days=1), today - timedelta(days=3),
+                 today.replace(day=1), today.replace(day=1) - timedelta(days=1)]
+        for index, day in enumerate(dates):
+            booking = Booking.objects.create(reference=f'PRESET-{index}', hotel=self.hotel,
+                source=Booking.Source.OTA, status=Booking.Status.CONFIRMED,
+                check_in=self.check_in, check_out=self.check_out,
+                contact_name='Guest', contact_phone='0912345', grand_total=1000)
+            Booking.objects.filter(pk=booking.pk).update(
+                created_at=datetime.combine(day, datetime.min.time().replace(hour=12), tzinfo=zone))
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {self.core_access_token()}'}
+        for preset, expected in (('all', 5), ('today', 1), ('this_week', 2), ('this_month', 4), ('thismonth', 4)):
+            with self.subTest(preset=preset), patch('django.utils.timezone.now', return_value=instant):
+                response = self.client.get('/api/v1/superadmin/ota-bookings/',
+                    {'date_filter': preset, 'offset': 1, 'limit': 20}, **headers)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data['data']['total_count'], expected)
+        response = self.client.get('/api/v1/superadmin/ota-bookings/', {'date_filter': 'unknown'}, **headers)
+        self.assertEqual(response.status_code, 400)
+
     def test_superadmin_ota_booking_list_groups_dates_and_uses_page_number_offset(self):
         now = timezone.now()
         self.hotel.core_snapshot = {

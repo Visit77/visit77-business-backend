@@ -5503,6 +5503,25 @@ class SuperAdminOTABookingListView(APIView):
         ).select_related("hotel", "ota_follow_up").prefetch_related("rooms__room_type")
         date_from = _date_param(request, "date_from")
         date_to = _date_param(request, "date_to")
+        date_filter = request.query_params.get("date_filter", "all").strip().lower().replace(" ", "_")
+        date_filter = {"thisweek": "this_week", "thismonth": "this_month"}.get(date_filter, date_filter)
+        today = timezone.localdate()
+        preset_from = preset_to = None
+        if date_filter == "today":
+            preset_from = preset_to = today
+        elif date_filter == "this_week":
+            preset_from = today - timedelta(days=today.weekday())
+            preset_to = preset_from + timedelta(days=6)
+        elif date_filter == "this_month":
+            preset_from = today.replace(day=1)
+            preset_to = (preset_from + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        elif date_filter != "all":
+            raise ValidationError({"date_filter": "Use all, today, this_week, or this_month."})
+        if preset_from:
+            date_from = max(date_from, preset_from) if date_from else preset_from
+            date_to = min(date_to, preset_to) if date_to else preset_to
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError({"date_to": "Must be on or after date_from within the selected date filter."})
         if date_from:
             queryset = queryset.filter(created_at__date__gte=date_from)
         if date_to:
@@ -5546,7 +5565,9 @@ class SuperAdminOTABookingListView(APIView):
                 group_map[day] = group
                 groups.append(group)
             group_map[day]["bookings"].append(payload)
-        return success(_page_payload(groups, offset, limit, total_count))
+        payload = _page_payload(groups, offset, limit, total_count)
+        payload.update(date_filter=date_filter, date_from=date_from, date_to=date_to)
+        return success(payload)
 
 
 class SuperAdminOTABookingDetailView(APIView):
