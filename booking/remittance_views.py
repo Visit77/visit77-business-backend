@@ -125,6 +125,8 @@ def _merchant_verification_data(hotel):
             "bank_or_mobile_wallet_name", "bank_name", "wallet_name", "payment_provider_name",
         ),
         "branch": pick("branch", "bank_branch", "branch_name"),
+        "bank_wallet": pick("bank_wallet", "bank_wallet_detail", default=None),
+        "mmqr_image": pick("mmqr_image", default=None),
     }
 
 
@@ -443,6 +445,9 @@ def remittance_data(remittance, detail=False, request=None):
         "superadmin_statement_pdf_url": superadmin_pdf_url,
         "booking_ids": list(dict.fromkeys(item.booking_id for item in remittance.items.all())),
     }
+    merchant = _merchant_verification_data(remittance.hotel)
+    data["bank_wallet"] = merchant["bank_wallet"]
+    data["mmqr_image"] = merchant["mmqr_image"]
     if detail:
         items = list(
             remittance.items.select_related("booking", "ledger_entry__payment__invoice")
@@ -454,7 +459,7 @@ def remittance_data(remittance, detail=False, request=None):
             _audit_data(log)
             for log in remittance.audit_logs.select_related("actor")
         ]
-        data["merchant_verification"] = _merchant_verification_data(remittance.hotel)
+        data["merchant_verification"] = merchant
     return data
 
 
@@ -471,6 +476,8 @@ def _admin_remittance_payment_hotel_data(hotel, remittance, request):
         "account_number": merchant["payment_account_number"],
         "bank_or_mobile_wallet_name": merchant["bank_or_mobile_wallet_name"],
         "branch": merchant["branch"],
+        "bank_wallet": merchant["bank_wallet"],
+        "mmqr_image": merchant["mmqr_image"],
         "merchant_verification": merchant,
         "status": remittance.status if remittance else None,
         "is_paid": bool(remittance and remittance.status in {

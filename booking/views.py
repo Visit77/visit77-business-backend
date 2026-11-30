@@ -6281,7 +6281,10 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         booking = update_hotel_ota_status(self.get_object(),
             status=request.data.get("status"), release_inventory=request.data.get("release_inventory", True),
             note=request.data.get("note", ""), actor_id=getattr(request.user, "id", ""))
-        return success(BookingSerializer(booking, context={"request": request}).data)
+        data = BookingSerializer(booking, context={"request": request}).data
+        for room in data.get("rooms", []):
+            room["nights"] = booking.nights
+        return success(data)
 
     @action(detail=True, methods=["post", "patch"], url_path="no-show")
     def no_show(self, request, pk=None):

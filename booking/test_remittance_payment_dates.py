@@ -40,7 +40,9 @@ class RemittancePaymentDateTests(TestCase):
         hotels = [
             Hotel.objects.create(
                 core_business_id=100 + i, name=f"Hotel {i}", package="ota_pms" if i % 2 else "ota",
-                core_snapshot={"merchant_verification": {"payment_account_number": "001234"}},
+                core_snapshot={"merchant_verification": {"payment_account_number": "001234",
+                    "bank_wallet": {"id": 7, "name": "MMQR"},
+                    "mmqr_image": "https://media.example.com/qr.png"}},
             )
             for i in range(7)
         ]
@@ -81,6 +83,16 @@ class RemittancePaymentDateTests(TestCase):
         detail = self.get(f"{payout_date}/").data["data"]
         self.assertEqual([row["hotel_id"] for row in detail["hotels"]], [hotel.id for hotel in hotels[:6]])
         self.assertEqual(detail["total_amounts"], preview["total_amounts"])
+        for row in (preview["hotels"][0], detail["hotels"][0]):
+            self.assertEqual(row["bank_wallet"], {"id": 7, "name": "MMQR"})
+            self.assertEqual(row["mmqr_image"], "https://media.example.com/qr.png")
+            self.assertEqual(row["merchant_verification"]["bank_wallet"], row["bank_wallet"])
+        from booking.remittance_views import remittance_data
+        statement_detail = remittance_data(OTARemittance.objects.get(hotel=hotels[0],
+            period_to=payout_date - timedelta(days=1)), detail=True)
+        self.assertEqual(statement_detail["mmqr_image"], "https://media.example.com/qr.png")
+        self.assertEqual(statement_detail["merchant_verification"]["bank_wallet"], {"id": 7, "name": "MMQR"})
+
         self.assertEqual(self.get(f"{payout_date}/", payment_filter="no_received").data["data"]["hotels"], [])
 
         response = self.get(f"{payout_date}/export/")

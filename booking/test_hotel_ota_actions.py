@@ -34,6 +34,8 @@ class HotelOTAActionTests(TestCase):
     def test_no_show_keeps_inventory_when_false_then_releases_once_by_default(self):
         response = self.client.patch(self.url, {'status': 'no_show', 'release_inventory': False, 'note': 'Guest did not arrive'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['rooms'][0]['nights'], 2)
+        self.assertIsInstance(response.data['data']['rooms'][0]['nights'], int)
         self.booking.refresh_from_db()
         self.assertFalse(self.booking.hotel_ota_inventory_released)
         self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 1)
