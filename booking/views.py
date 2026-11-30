@@ -3056,7 +3056,6 @@ class OTARecordListView(APIView):
                 "booking_reference": booking.reference,
                 "booking_status": booking.status,
                 "check_in_date_status": date_status,
-                "check_in_date_color": {"upcoming": "yellow", "active": "blue", "past": "grey"}[date_status],
                 "source": booking.source,
                 "check_in": booking.check_in,
                 "check_out": booking.check_out,

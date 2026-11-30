@@ -377,8 +377,7 @@ class RoomPricingTests(TestCase):
             self.assertEqual(data['ordering'], '-check_in')
             self.assertEqual([row['check_in_date_status'] for row in data['rooms']],
                              ['upcoming', 'active', 'active', 'past'])
-            self.assertEqual([row['check_in_date_color'] for row in data['rooms']],
-                             ['yellow', 'blue', 'blue', 'grey'])
+            self.assertTrue(all('check_in_date_color' not in row for row in data['rooms']))
             self.assertTrue(all(row['booking_status'] == 'confirmed' for row in data['rooms']))
 
     @override_settings(BOOKING_ADMIN_API_KEY='key')
