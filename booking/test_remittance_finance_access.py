@@ -80,3 +80,32 @@ class RemittanceFinanceAccessTests(TestCase):
         core.return_value = {"finance_access": False}
         for suffix in ("", "export/", "pdf/"):
             self.assertEqual(self.client.get(base + suffix).status_code, 403, suffix)
+
+    @patch("booking.integrations.core.CoreClient.get", return_value={"finance_access": True})
+    def test_list_only_payable_hotels_or_paid_within_24_hours(self, core):
+        from datetime import timedelta
+        from django.utils import timezone
+        from booking.models import OTARemittance
+        now = timezone.now()
+        visible = set()
+        for index, (status, amount, hours) in enumerate((
+            ('pending', 100, None), ('checked', 200, None), ('pending', 0, None),
+            ('checked', -100, None), ('accruing', 500, None), ('paid', 100, 23),
+            ('received', 200, 23), ('paid', 100, 25),
+        )):
+            hotel = Hotel.objects.create(core_business_id=200+index, name=f'Hotel {index}', package='ota_pms')
+            OTARemittance.objects.create(hotel=hotel, period_from=date(2026,11,1), period_to=date(2026,11,7),
+                status=status, net_remittance_amount=amount,
+                paid_at=now-timedelta(hours=hours) if hours is not None else None)
+            if index in (0, 1, 5, 6):
+                visible.add(hotel.id)
+        Hotel.objects.create(core_business_id=999, name='No statement', package='ota')
+        response = self.client.get('/api/v1/superadmin/remittances/?limit=100')
+        self.assertEqual(response.status_code, 200, response.data)
+        data = response.data['data']
+        self.assertEqual({row['hotel_id'] for row in data['results']}, visible)
+        self.assertEqual(data['count'], 4)
+        self.assertEqual(data['payout_counts']['all'], 4)
+        self.assertEqual(data['action_counts']['all'], 4)
+        self.assertEqual(data['action_counts']['paid'], 2)
+        self.assertEqual(data['paid_display_hours'], 24)

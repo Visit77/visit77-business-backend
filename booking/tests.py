@@ -9356,6 +9356,10 @@ class BookingApiTests(BookingServiceTests):
                 "city": {"id": 999999, "name": "Test City"},
             },
         )
+        from booking.models import OTARemittance
+        for hotel in (self.hotel, test_hotel, Hotel.objects.get(core_business_id=999996)):
+            OTARemittance.objects.create(hotel=hotel, period_from=self.check_in, period_to=self.check_out,
+                status=OTARemittance.Status.PENDING, net_remittance_amount=1000)
         headers = {"HTTP_AUTHORIZATION": f"Bearer {self.core_access_token()}"}
 
         default_response = self.client.get(

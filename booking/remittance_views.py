@@ -982,6 +982,7 @@ class SuperAdminRemittanceListView(APIView):
         oldest_outstanding_status = (
             OTARemittance.objects.filter(
                 hotel_id=OuterRef("pk"), status__in=outstanding_statuses,
+                net_remittance_amount__gt=0,
             )
             .order_by("period_from", "id")
             .values("status")[:1]
@@ -1014,11 +1015,14 @@ class SuperAdminRemittanceListView(APIView):
         hotels = hotels.annotate(
             remittance_action_status=Subquery(oldest_outstanding_status),
             recent_paid_remittance_status=Subquery(recent_paid_status),
+        ).filter(
+            Q(remittance_action_status__isnull=False)
+            | Q(recent_paid_remittance_status__isnull=False)
         )
 
         paid_statuses = [OTARemittance.Status.PAID, OTARemittance.Status.RECEIVED]
-        # Facet counts describe the complete hotel scope selected by is_test and
-        # business_id. Keep them stable while payout/action filters only change
+        # Facet counts describe eligible payable/recently-paid hotels selected
+        # by is_test and business_id. Keep them stable while payout/action filters only change
         # the paginated results displayed below.
         count_hotels = hotels
         payout_counts = {
@@ -1108,7 +1112,7 @@ class SuperAdminRemittanceListView(APIView):
         for hotel in page_hotels:
             hotel_records = records_by_hotel[hotel.id]
             outstanding = sorted(
-                (item for item in hotel_records if item.status in outstanding_statuses),
+                (item for item in hotel_records if item.status in outstanding_statuses and item.net_remittance_amount > 0),
                 key=lambda item: (item.period_from, item.id),
             )
             recent_paid = sorted(
