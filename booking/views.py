@@ -2917,7 +2917,7 @@ class OTARecordListView(APIView):
         }
 
     @staticmethod
-    def _booking_room_records(request, hotel):
+    def _booking_room_records(request, hotel, limit=None, offset=1):
         booking_rooms = BookingRoom.objects.filter(
             room_type__hotel=hotel,
             booking__source=Booking.Source.OTA,
@@ -2940,6 +2940,11 @@ class OTARecordListView(APIView):
             "-booking__check_in",
             "-id",
         )
+
+        total_count = booking_rooms.count()
+        if limit is not None:
+            start = (offset - 1) * limit
+            booking_rooms = booking_rooms[start:start + limit]
 
         try:
             zone = ZoneInfo(hotel.timezone or "Asia/Yangon")
@@ -3011,12 +3016,23 @@ class OTARecordListView(APIView):
                 else "past" if today >= booking.check_out
                 else "active"
             )
+            created_local = timezone.localtime(booking.created_at, timezone=zone)
+            created_days_ago = max((today - created_local.date()).days, 0)
+            created_label = (
+                "Today" if created_days_ago == 0
+                else "Yesterday" if created_days_ago == 1
+                else f"{created_days_ago} days ago"
+            )
             records.append({
                 "booking_room_id": booking_room.id,
                 "assignment_id": primary_assignment.id if primary_assignment else None,
                 "assigned_at": primary_assignment.assigned_at if primary_assignment else None,
                 "released_at": primary_assignment.released_at if primary_assignment else None,
                 "created_at": booking.created_at,
+                "created_date": created_local.date(),
+                "created_time": created_local.strftime("%H:%M"),
+                "created_days_ago": created_days_ago,
+                "created_at_label": created_label,
                 "physical_room_id": primary_room.id if primary_room else None,
                 "core_physical_room_id": primary_room.core_physical_room_id if primary_room else None,
                 "room_number": primary_room.room_number if primary_room else None,
@@ -3067,15 +3083,28 @@ class OTARecordListView(APIView):
                 "invoice_url": booking_invoice_url(booking),
                 "receipt_url": booking_receipt_url(booking),
             })
-        return records
+        return records, total_count
 
     def get(self, request):
         hotel = OTARoomSelectionView._hotel(request)
-        records = self._booking_room_records(request, hotel)
+        raw_limit = request.query_params.get("limit")
+        raw_offset = request.query_params.get("offset")
+        paginate = raw_limit not in (None, "") or raw_offset not in (None, "")
+        limit = _positive_query_int(request, "limit", 20) if raw_limit not in (None, "") else (20 if paginate else None)
+        offset = _positive_query_int(request, "offset", 1) if raw_offset not in (None, "") else 1
+        records, total_count = self._booking_room_records(request, hotel, limit=limit, offset=offset)
+        total_pages = ((total_count + limit - 1) // limit if limit else int(total_count > 0))
         return success({
             "inventory_mode": hotel.inventory_mode,
+            "timezone": hotel.timezone or "Asia/Yangon",
             "ordering": "-check_in",
-            "count": len(records),
+            "count": total_count,
+            "returned_count": len(records),
+            "limit": limit,
+            "offset": offset if paginate else None,
+            "total_pages": total_pages,
+            "has_next": bool(paginate and offset < total_pages),
+            "has_previous": bool(paginate and offset > 1),
             "rooms": records,
         })
 

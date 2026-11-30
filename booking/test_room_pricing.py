@@ -381,6 +381,69 @@ class RoomPricingTests(TestCase):
                              ['yellow', 'blue', 'blue', 'grey'])
             self.assertTrue(all(row['booking_status'] == 'confirmed' for row in data['rooms']))
 
+    @override_settings(BOOKING_ADMIN_API_KEY='key')
+    def test_ota_record_creation_labels_use_hotel_calendar_dates(self):
+        from datetime import datetime, timezone as dt_timezone
+        from booking.models import BookingRoom
+        instant = datetime(2026, 11, 30, 18, 0, tzinfo=dt_timezone.utc)
+        self.hotel.timezone = 'Asia/Yangon'
+        self.hotel.save(update_fields=['timezone'])
+        cases = [
+            ('today', datetime(2026, 11, 30, 17, 40, tzinfo=dt_timezone.utc), 0, 'Today', '00:10'),
+            ('yesterday', datetime(2026, 11, 30, 16, 0, tzinfo=dt_timezone.utc), 1, 'Yesterday', '22:30'),
+            ('older', datetime(2026, 11, 29, 16, 0, tzinfo=dt_timezone.utc), 2, '2 days ago', '22:30'),
+        ]
+        for ref, created, days, label, clock in cases:
+            booking = Booking.objects.create(hotel=self.hotel, reference=ref,
+                source=Booking.Source.OTA, inventory_mode=self.hotel.inventory_mode,
+                status=Booking.Status.CONFIRMED, check_in=self.start, check_out=self.end,
+                contact_name='Guest', contact_phone='0912345')
+            Booking.objects.filter(pk=booking.pk).update(created_at=created)
+            BookingRoom.objects.create(booking=booking, room_type=self.room_type,
+                rate_plan=self.plan, quantity=1, total=1000)
+        with patch('django.utils.timezone.now', return_value=instant):
+            response = self.admin_client().get('/api/v1/admin/ota-records/')
+        self.assertEqual(response.status_code, 200, response.data)
+        data = response.data['data']
+        self.assertEqual(data['timezone'], 'Asia/Yangon')
+        rows = {row['booking_reference']: row for row in data['rooms']}
+        for ref, created, days, label, clock in cases:
+            self.assertEqual(rows[ref]['created_days_ago'], days)
+            self.assertEqual(rows[ref]['created_at_label'], label)
+            self.assertEqual(rows[ref]['created_time'], clock)
+
+    @override_settings(BOOKING_ADMIN_API_KEY='key')
+    def test_ota_record_optional_limit_offset_pagination(self):
+        from booking.models import BookingRoom
+        for index in range(5):
+            booking = Booking.objects.create(hotel=self.hotel, reference=f'page-{index}',
+                source=Booking.Source.OTA, inventory_mode=self.hotel.inventory_mode,
+                status=Booking.Status.CONFIRMED,
+                check_in=self.start + timedelta(days=index), check_out=self.end + timedelta(days=index),
+                contact_name='Guest', contact_phone='0912345')
+            BookingRoom.objects.create(booking=booking, room_type=self.room_type,
+                rate_plan=self.plan, quantity=1, total=1000)
+        client = self.admin_client()
+        url = '/api/v1/admin/ota-records/'
+        data = client.get(url).data['data']
+        self.assertEqual(data['count'], 5)
+        self.assertEqual(len(data['rooms']), 5)
+        self.assertIsNone(data['limit'])
+        self.assertFalse(data['has_next'])
+        data = client.get(url, {'limit': 2, 'offset': 2}).data['data']
+        self.assertEqual(data['count'], 5)
+        self.assertEqual(data['returned_count'], 2)
+        self.assertEqual(data['total_pages'], 3)
+        self.assertTrue(data['has_next'])
+        self.assertTrue(data['has_previous'])
+        self.assertEqual([r['booking_reference'] for r in data['rooms']], ['page-2', 'page-1'])
+        self.assertEqual(len(client.get(url, {'limit': 2}).data['data']['rooms']), 2)
+        self.assertEqual(client.get(url, {'offset': 1}).data['data']['limit'], 20)
+        self.assertEqual(client.get(url, {'limit': 2, 'offset': 4}).data['data']['rooms'], [])
+        for params in ({'limit': 0}, {'limit': -1}, {'offset': 0}, {'offset': -1},
+                       {'limit': 'abc'}, {'offset': '1.5'}):
+            self.assertEqual(client.get(url, params).status_code, 400)
+
     def test_extra_bed_markets_are_independent_and_preserve_zero(self):
         from booking.room_pricing import extra_bed_amounts, extra_bed_price_payload
         self.room_type.extra_bed_local_mmk_price = Decimal('20000')
