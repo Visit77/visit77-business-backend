@@ -138,6 +138,7 @@ def _item_sections(remittance, normal, bold, small):
             _paragraph("Check-in\nCheck-out", bold),
             _paragraph(f"Amount\n{remittance.currency}", bold),
             _paragraph(f"Refund\n{remittance.currency}", bold),
+            _paragraph("Note", bold),
         ]]
         row_styles = [
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D5DDE8")),
@@ -149,7 +150,7 @@ def _item_sections(remittance, normal, bold, small):
             effective = _local_datetime(remittance, item.ledger_entry.effective_at)
             if effective.date() != current_date:
                 current_date = effective.date()
-                data.append([_paragraph(current_date.strftime("%d.%m.%Y"), bold), "", "", "", ""])
+                data.append([_paragraph(current_date.strftime("%d.%m.%Y"), bold), "", "", "", "", ""])
                 row_styles.extend([
                     ("SPAN", (0, table_row), (-1, table_row)),
                     ("BACKGROUND", (0, table_row), (-1, table_row), DATE_BLUE),
@@ -166,9 +167,10 @@ def _item_sections(remittance, normal, bold, small):
                 ),
                 _paragraph(format_amount(item.gross_amount, remittance.currency), small),
                 _paragraph(format_amount(refund, remittance.currency) if refund else "-", small),
+                _paragraph(item.booking.hotel_ota_remittance_note or "-", small),
             ])
             table_row += 1
-        widths = [22 * mm, 44 * mm, 38 * mm, 31 * mm, 31 * mm]
+        widths = [16 * mm, 36 * mm, 30 * mm, 27 * mm, 25 * mm, 32 * mm]
         table = Table(data, colWidths=widths, repeatRows=1)
         table.setStyle(TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),

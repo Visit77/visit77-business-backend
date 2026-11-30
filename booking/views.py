@@ -2281,7 +2281,7 @@ class OTARoomSelectionView(APIView):
         booked_quantities = defaultdict(int)
         for booking_room in booking_rooms:
             booking = booking_room.booking
-            is_live = booking.status in [
+            is_live = not booking.hotel_ota_inventory_released and booking.status in [
                 Booking.Status.PENDING_PAYMENT,
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,
@@ -2322,6 +2322,7 @@ class OTARoomSelectionView(APIView):
                 "booking_reference": booking.reference,
                 "booking_code": booking.booking_code,
                 "booking_status": booking.status,
+                **booking.hotel_ota_status_payload,
                 "source": booking.source,
                 "timeline_status": record_timeline_status,
                 "color": color,
@@ -2480,6 +2481,7 @@ class OTARoomSelectionView(APIView):
                 "booking_id": str(booking.id),
                 "booking_reference": booking.reference,
                 "booking_status": booking.status,
+                **booking.hotel_ota_status_payload,
                 "source": booking.source,
                 "timeline_status": record_timeline_status,
                 "color": color,
@@ -3055,6 +3057,7 @@ class OTARecordListView(APIView):
                 "booking_code": booking.booking_code,
                 "booking_reference": booking.reference,
                 "booking_status": booking.status,
+                **booking.hotel_ota_status_payload,
                 "check_in_date_status": date_status,
                 "source": booking.source,
                 "check_in": booking.check_in,
@@ -3439,6 +3442,7 @@ class RoomBoardView(APIView):
                     "booking_id": booking.id,
                     "booking_reference": booking.reference,
                     "booking_status": booking.status,
+                    **booking.hotel_ota_status_payload,
                     "source": booking.source,
                     "source_name": booking.source_name,
                     "booking_room_id": booking_room.id,
@@ -3654,6 +3658,7 @@ class RoomBoardView(APIView):
                 "booking_id": booking.id,
                 "booking_reference": booking.reference,
                 "booking_status": booking.status,
+                **booking.hotel_ota_status_payload,
                 "source": booking.source,
                 "source_name": booking.source_name,
                 "guest_market": booking.guest_market,
@@ -4710,6 +4715,7 @@ class PhysicalRoomViewSet(AdminModelViewSet):
                 "booking_code": booking.booking_code,
                 "booking_reference": booking.reference,
                 "booking_status": booking.status,
+                **booking.hotel_ota_status_payload,
                 "check_in": booking.check_in,
                 "check_out": booking.check_out,
                 "contact_name": contact_name,
@@ -5420,6 +5426,7 @@ def _ota_booking_payload(booking):
         "status": booking.status,
         "source": booking.source,
         "is_no_show": booking.is_no_show,
+        **booking.hotel_ota_status_payload,
         "created_at": created_at,
         "created_date": created_at.date(),
         "created_time": created_at.strftime("%H:%M"),
@@ -6263,6 +6270,19 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
     def refund_quote(self, request, pk=None):
         return success(calculate_refund_quote(self.get_object()))
 
+    @action(detail=True, methods=["get", "post", "patch"], url_path="hotel-ota-status")
+    def hotel_ota_status(self, request, pk=None):
+        from booking.hotel_ota_actions import update_hotel_ota_status
+        if request.method == "GET":
+            booking = self.get_object()
+            return success({"booking_id": str(booking.pk), **booking.hotel_ota_status_payload,
+                "history": list(booking.hotel_ota_actions.values("id", "status", "previous_status",
+                    "note", "release_inventory", "actor_id", "created_at"))})
+        booking = update_hotel_ota_status(self.get_object(),
+            status=request.data.get("status"), release_inventory=request.data.get("release_inventory", True),
+            note=request.data.get("note", ""), actor_id=getattr(request.user, "id", ""))
+        return success(BookingSerializer(booking, context={"request": request}).data)
+
     @action(detail=True, methods=["post", "patch"], url_path="no-show")
     def no_show(self, request, pk=None):
         booking = self.get_object()
@@ -6444,6 +6464,8 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         booking = Booking.objects.select_for_update().select_related("hotel").get(
             pk=self.get_object().pk
         )
+        if booking.hotel_ota_inventory_released:
+            raise ValidationError("This OTA booking has released its inventory and cannot be checked in.")
         _require_physical_room_pms_booking(booking)
         if booking.status != Booking.Status.CONFIRMED:
             raise ValidationError("Only a confirmed booking can check in.")

@@ -1,0 +1,140 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from booking.models import (Booking, BookingRoom, DailyInventory, Hotel, RatePlan, RoomType,
+                            PhysicalRoom, RoomAssignment, HotelOTABookingAction)
+from booking.services import ensure_daily_inventory_for_room_type, reconcile_daily_inventory_for_room_type, availability_for_hotel
+from booking.hotel_ota_actions import update_hotel_ota_status
+
+
+@override_settings(BOOKING_ADMIN_API_KEY='key')
+class HotelOTAActionTests(TestCase):
+    def setUp(self):
+        self.hotel = Hotel.objects.create(core_business_id=77, name='Hotel', package='ota_pms', inventory_mode='room_type_count')
+        self.room = RoomType.objects.create(hotel=self.hotel, core_room_type_id=301, name='Double',
+            room_price_setup=True, local_mmk_price=1000, room_type_count_inventory=5)
+        self.plan = RatePlan.objects.create(room_type=self.room, code='local', name='Local',
+            guest_market='local', base_price=1000, default_price=1000)
+        self.start = timezone.localdate() + timedelta(days=2)
+        self.end = self.start + timedelta(days=2)
+        self.booking = Booking.objects.create(hotel=self.hotel, reference='OTA', source='ota',
+            status='confirmed', inventory_mode='room_type_count', check_in=self.start, check_out=self.end,
+            contact_name='Guest', contact_phone='0912345', grand_total=2000)
+        BookingRoom.objects.create(booking=self.booking, room_type=self.room, rate_plan=self.plan, quantity=1, total=2000)
+        ensure_daily_inventory_for_room_type(self.room, self.start, days=2)
+        reconcile_daily_inventory_for_room_type(self.room, self.start, self.end)
+        self.client = APIClient()
+        self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='77')
+        self.url = f'/api/v1/admin/bookings/{self.booking.pk}/hotel-ota-status/'
+
+    def test_no_show_keeps_inventory_when_false_then_releases_once_by_default(self):
+        response = self.client.patch(self.url, {'status': 'no_show', 'release_inventory': False, 'note': 'Guest did not arrive'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.booking.refresh_from_db()
+        self.assertFalse(self.booking.hotel_ota_inventory_released)
+        self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 1)
+        response = self.client.patch(self.url, {'status': 'no_show', 'note': 'Room reopened'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+        self.assertFalse(self.booking.is_no_show)
+        self.assertTrue(self.booking.hotel_ota_inventory_released)
+        self.assertEqual(self.booking.grand_total, Decimal('2000'))
+        self.assertFalse(self.booking.payments.exists())
+        reconcile_daily_inventory_for_room_type(self.room, self.start, self.end)
+        self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 0)
+        self.assertEqual(self.client.patch(self.url, {'status': 'no_show'}, format='json').status_code, 200)
+        self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 0)
+        self.assertEqual(availability_for_hotel(self.hotel, self.start, self.end)[0]['available_rooms'], 5)
+        self.assertEqual(self.client.get(self.url).data['data']['history'][0]['status'], 'no_show')
+
+    def test_cancel_and_refund_force_release_without_money_or_status_changes(self):
+        for status in ('cancel', 'refund'):
+            response = self.client.post(self.url, {'status': status, 'release_inventory': False, 'note': 'Hotel request'}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            self.booking.refresh_from_db()
+            self.assertTrue(self.booking.hotel_ota_inventory_released)
+            self.assertEqual(self.booking.status, 'confirmed')
+            self.assertEqual(self.booking.grand_total, 2000)
+            self.assertEqual(self.booking.hotel_ota_remittance_note, f'{status.title()}: Hotel request')
+            self.assertFalse(self.booking.payments.exists())
+        rows = self.client.get('/api/v1/admin/ota-records/').data['data']['rooms']
+        self.assertEqual(rows[0]['hotel_ota_status'], 'refund')
+        self.assertEqual(rows[0]['booking_status'], 'confirmed')
+
+    def test_business_scope_pms_and_invalid_inputs(self):
+        self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='88')
+        self.assertEqual(self.client.patch(self.url, {'status': 'cancel'}, format='json').status_code, 404)
+        self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='77')
+        for data in ({'status': 'unknown'}, {'status': 'no_show', 'release_inventory': 'false'},
+                     {'status': 'cancel', 'note': ['bad']}):
+            self.assertEqual(self.client.patch(self.url, data, format='json').status_code, 400)
+        self.booking.source = Booking.Source.PMS
+        self.booking.inventory_mode = Hotel.InventoryMode.PHYSICAL_ROOM
+        self.booking.save(update_fields=['source', 'inventory_mode'])
+        self.assertEqual(self.client.patch(self.url, {'status': 'cancel'}, format='json').status_code, 400)
+        self.assertFalse(HotelOTABookingAction.objects.exists())
+
+    def test_physical_assignment_is_released_and_other_booking_stays_reserved(self):
+        self.hotel.inventory_mode = Hotel.InventoryMode.PHYSICAL_ROOM
+        self.hotel.save(update_fields=['inventory_mode'])
+        self.booking.inventory_mode = self.hotel.inventory_mode
+        self.booking.status = Booking.Status.CHECKED_IN
+        self.booking.save(update_fields=['inventory_mode', 'status'])
+        physical = PhysicalRoom.objects.create(hotel=self.hotel, room_type=self.room, core_physical_room_id=501,
+            room_number='501', ota_enabled=True, ota_sale_open=True, status=PhysicalRoom.Status.OCCUPIED)
+        assignment = RoomAssignment.objects.create(booking_room=self.booking.rooms.get(), physical_room=physical)
+        self.booking.status = Booking.Status.CONFIRMED
+        self.booking.save(update_fields=['status'])
+        update_hotel_ota_status(self.booking, status='no_show', release_inventory=False)
+        from booking.services import auto_cancel_no_show_reservations
+        self.assertEqual(auto_cancel_no_show_reservations(as_of=self.end + timedelta(days=1)), 0)
+        result = update_hotel_ota_status(self.booking, status='cancel')
+        assignment.refresh_from_db()
+        physical.refresh_from_db()
+        self.assertIsNotNone(assignment.released_at)
+        self.assertEqual(physical.status, PhysicalRoom.Status.VACANT)
+        self.assertEqual(result.status, Booking.Status.CONFIRMED)
+
+    def test_remittance_api_note_and_pdf_do_not_change_payout(self):
+        from pathlib import Path
+        from booking.models import Payment, OTARemittance, OTARemittanceItem, OTARevenueLedger
+        from booking.remittance_views import _remittance_item_data, _ledger_item_data
+        from booking.booking_services.remittance_pdf import render_remittance_statement_pdf
+        payment = Payment.objects.create(booking=self.booking, provider='aya', status='paid',
+            amount=2000, currency='MMK', invoice_number='TEST-INV')
+        ledger = OTARevenueLedger.objects.create(hotel=self.hotel, booking=self.booking, payment=payment,
+            event_key='test-collection', event_type='booking_collection', gross_amount=2000, effective_at=timezone.now())
+        statement = OTARemittance.objects.create(hotel=self.hotel, period_from=self.start, period_to=self.end,
+            gross_booking_amount=2000, net_remittance_amount=1900)
+        item = OTARemittanceItem.objects.create(remittance=statement, ledger_entry=ledger, booking=self.booking,
+            item_type='booking_collection', gross_amount=2000)
+        update_hotel_ota_status(self.booking, status='refund', note='Hotel marked refund; payment handled separately.')
+        self.booking.refresh_from_db()
+        item.booking = self.booking
+        ledger.booking = self.booking
+        self.assertIn('Refund:', _remittance_item_data(statement, item)['note'])
+        self.assertEqual(_ledger_item_data(self.hotel, ledger)['hotel_ota_status'], 'refund')
+        statement.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertEqual(statement.net_remittance_amount, Decimal('1900'))
+        self.assertEqual(payment.refunded_amount, 0)
+        self.assertEqual(payment.status, 'paid')
+        pdf = render_remittance_statement_pdf(statement)
+        self.assertTrue(pdf.startswith(b'%PDF'))
+        Path('/tmp/hotel-ota-remittance-preview.pdf').write_bytes(pdf)
+
+    def test_release_does_not_free_other_bookings_inventory(self):
+        other = Booking.objects.create(hotel=self.hotel, reference='OTHER', source='ota',
+            status='confirmed', inventory_mode='room_type_count', check_in=self.start, check_out=self.end,
+            contact_name='Other', contact_phone='0912345', grand_total=4000)
+        BookingRoom.objects.create(booking=other, room_type=self.room, rate_plan=self.plan, quantity=2, total=4000)
+        reconcile_daily_inventory_for_room_type(self.room, self.start, self.end)
+        self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 3)
+        update_hotel_ota_status(self.booking, status='cancel')
+        self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 2)
+        self.assertEqual(availability_for_hotel(self.hotel, self.start, self.end)[0]['available_rooms'], 3)

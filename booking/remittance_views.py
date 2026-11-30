@@ -246,6 +246,8 @@ def _remittance_item_data(remittance, item, request=None):
         "service_charge_amount": item.service_charge_amount,
         "refund_amount": item.refund_amount,
         "booking_settlement_status": item.booking.settlement_status,
+        **item.booking.hotel_ota_status_payload,
+        "note": item.booking.hotel_ota_remittance_note,
     }
 
 
@@ -342,6 +344,8 @@ def _ledger_item_data(hotel, entry, amount=None):
         "service_charge_amount": entry.service_charge_amount,
         "refund_amount": entry.refund_amount,
         "settlement_status": entry.booking.settlement_status,
+        **entry.booking.hotel_ota_status_payload,
+        "note": entry.booking.hotel_ota_remittance_note,
     }
 
 

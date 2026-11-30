@@ -1064,6 +1064,7 @@ class PhysicalRoomBlockSerializer(serializers.ModelSerializer):
                 "reference": booking.reference,
                 "status": display_status,
                 "booking_status": booking.status,
+                **booking.hotel_ota_status_payload,
                 "contact_name": booking.contact_name,
                 "check_in": str(booking.check_in),
                 "check_out": str(booking.check_out),
@@ -2581,6 +2582,7 @@ class InvoiceCreateSerializer(serializers.Serializer):
 
 
 class BookingSerializer(serializers.ModelSerializer):
+    hotel_ota_status_label = serializers.CharField(source="get_hotel_ota_status_display", read_only=True)
     coupon_discounts = serializers.JSONField(read_only=True)
     grand_total = serializers.DecimalField(
         source="price_before_coupon", max_digits=14, decimal_places=2, read_only=True,
@@ -2660,6 +2662,7 @@ class BookingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Booking
         exclude = ["coupon_discount_amount", "coupon_discount_snapshot", "hidden_from_my_bookings"]
+        read_only_fields = ["hotel_ota_status", "hotel_ota_note", "hotel_ota_inventory_released", "hotel_ota_status_updated_at"]
 
 
 class BookingGuestTotalsSerializer(BookingSerializer):

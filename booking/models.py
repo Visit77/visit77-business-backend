@@ -933,6 +933,28 @@ class Booking(models.Model):
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.PENDING_PAYMENT)
     source = models.CharField(max_length=24, choices=Source.choices, default=Source.OTA)
     is_no_show = models.BooleanField(default=False, db_index=True)
+    hotel_ota_status = models.CharField(max_length=16, blank=True, default="", choices=[
+        ("no_show", "No Show"), ("cancel", "Cancel"), ("refund", "Refund"),
+    ])
+    hotel_ota_note = models.TextField(blank=True, default="")
+    hotel_ota_inventory_released = models.BooleanField(default=False)
+    hotel_ota_status_updated_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def hotel_ota_status_payload(self):
+        return {
+            "hotel_ota_status": self.hotel_ota_status or None,
+            "hotel_ota_status_label": self.get_hotel_ota_status_display() if self.hotel_ota_status else None,
+            "hotel_ota_note": self.hotel_ota_note,
+            "hotel_ota_inventory_released": self.hotel_ota_inventory_released,
+            "hotel_ota_status_updated_at": self.hotel_ota_status_updated_at,
+        }
+
+    @property
+    def hotel_ota_remittance_note(self):
+        label = self.get_hotel_ota_status_display() if self.hotel_ota_status else ""
+        return f"{label}: {self.hotel_ota_note}" if label and self.hotel_ota_note else label
+
     inventory_mode = models.CharField(
         max_length=24,
         choices=Hotel.InventoryMode.choices,
@@ -1359,6 +1381,19 @@ class OTABookingNotification(models.Model):
                 name="ota_noti_hotel_filter_idx",
             )
         ]
+
+
+class HotelOTABookingAction(models.Model):
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="hotel_ota_actions")
+    status = models.CharField(max_length=16)
+    previous_status = models.CharField(max_length=16, blank=True)
+    note = models.TextField(blank=True)
+    release_inventory = models.BooleanField(default=True)
+    actor_id = models.CharField(max_length=128, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
 
 
 class OTABookingFollowUp(models.Model):

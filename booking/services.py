@@ -361,6 +361,7 @@ def reconcile_daily_inventory_for_room_type(room_type, check_in, check_out):
     ).order_by("stay_date"))
     active_rooms_query = BookingRoom.objects.filter(
         room_type=room_type,
+        booking__hotel_ota_inventory_released=False,
         booking__inventory_mode=room_type.hotel.inventory_mode,
         booking__status__in=[
             Booking.Status.PENDING_PAYMENT,
@@ -2130,6 +2131,8 @@ def create_booking(data, idempotency_key=None):
 
 
 def _move_inventory(booking, from_field, to_field=None):
+    if booking.hotel_ota_inventory_released:
+        return
     if not uses_shared_daily_inventory(
         booking.hotel,
         booking.source,
@@ -3480,6 +3483,8 @@ def create_admin_reservation(data, idempotency_key=None, core_business_id=None):
 def update_reservation_for_check_in(booking, data, *, replace_payment=False):
     """Update reservation-form fields while preserving already-booked room rates."""
     booking = Booking.objects.select_for_update().select_related("hotel").get(pk=booking.pk)
+    if booking.hotel_ota_inventory_released:
+        raise ValidationError("This OTA booking has released its inventory and cannot be rescheduled.")
     if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED]:
         raise ValidationError("Only pending or confirmed reservations can be updated before check-in.")
 
@@ -3971,6 +3976,7 @@ def auto_cancel_no_show_reservations(as_of=None):
         Booking.objects.filter(
             status=Booking.Status.CONFIRMED,
             check_in__lt=as_of,
+            hotel_ota_status="",
         ).exclude(
             inventory_mode=Hotel.InventoryMode.ROOM_TYPE_COUNT,
         ).filter(
