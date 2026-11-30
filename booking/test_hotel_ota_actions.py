@@ -36,6 +36,8 @@ class HotelOTAActionTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['data']['rooms'][0]['nights'], 2)
         self.assertIsInstance(response.data['data']['rooms'][0]['nights'], int)
+        self.assertEqual(response.data['data']['rooms'][0]['room_type_id'], self.room.pk)
+        self.assertIsInstance(response.data['data']['rooms'][0]['room_type_id'], int)
         self.booking.refresh_from_db()
         self.assertFalse(self.booking.hotel_ota_inventory_released)
         self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 1)

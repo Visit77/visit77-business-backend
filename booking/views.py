@@ -6284,6 +6284,7 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         data = BookingSerializer(booking, context={"request": request}).data
         for room in data.get("rooms", []):
             room["nights"] = booking.nights
+            room["room_type_id"] = int(room["room_type_id"])
         return success(data)
 
     @action(detail=True, methods=["post", "patch"], url_path="no-show")
