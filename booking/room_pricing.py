@@ -175,7 +175,8 @@ def regular_rate_metadata(room_type, stay_date):
     rows = [row for row in room_type.upcoming_rates.all() if row.start_date <= stay_date]
     row = max(rows, key=lambda row: (row.start_date, row.id)) if rows else None
     return {"regular_rate_id": row.id if row else None,
-            "regular_rate_start_date": str(row.start_date) if row else None}
+            "regular_rate_start_date": str(row.start_date) if row else None,
+            "regular_rate_is_upcoming": bool(row and row.start_date > room_price_today(room_type))}
 
 
 def apply_due_upcoming_rates(room_type_id=None):

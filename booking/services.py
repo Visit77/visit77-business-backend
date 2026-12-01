@@ -1505,7 +1505,7 @@ def _regular_transition_label(snapshot, segments):
         return ""
     if snapshot.get("is_seasonal"):
         return " (Seasonal)"
-    return " (New Rate)" if snapshot.get("regular_rate_id") else " (Current Rate)"
+    return " (New Rate)" if snapshot.get("regular_rate_is_upcoming", bool(snapshot.get("regular_rate_id"))) else " (Current Rate)"
 
 
 def estimate_booking(data):

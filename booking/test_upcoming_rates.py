@@ -138,3 +138,20 @@ class UpcomingRateTests(TestCase):
         values = effective_room_amounts(self.room, Decimal('200000'), Decimal('200'),
             [discount], rate.start_date, 'foreign', 'MMK')
         self.assertEqual(values[2:], (Decimal('200000'), Decimal('200')))
+
+
+    def test_previously_promoted_rate_is_current_when_next_rate_is_pending(self):
+        RoomUpcomingRate.objects.create(room_type=self.room,
+            start_date=self.today - timedelta(days=1), applied_at=timezone.now(),
+            local_base_price=100000, previous_prices={"local_mmk_price": "90000"})
+        self.schedule()
+        ensure_daily_inventory_for_room_type(self.room, self.start, days=6)
+        estimate = estimate_booking(self.payload())
+        rows = [row for row in estimate['summary_items'] if row['type'] == 'room']
+        self.assertIn('(Current Rate)', rows[0]['desc'])
+        self.assertIn('(New Rate)', rows[1]['desc'])
+        booking, _ = create_booking(self.payload())
+        invoice = ensure_initial_invoice(booking)
+        lines = list(invoice.lines.filter(metadata__line_type='room').order_by('id'))
+        self.assertIn('(Current Rate)', lines[0].metadata['display_description'])
+        self.assertIn('(New Rate)', lines[1].metadata['display_description'])
