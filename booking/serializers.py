@@ -1659,6 +1659,7 @@ class BookingRoomSerializer(serializers.ModelSerializer):
 
 
 class BookingDetailRoomSerializer(BookingRoomSerializer):
+    nights = serializers.IntegerField(source="booking.nights", read_only=True)
     room_type = PublicOTARoomTypeCatalogSerializer(read_only=True)
     assigned_physical_rooms = serializers.SerializerMethodField()
 
@@ -2679,6 +2680,15 @@ class BookingGuestTotalsSerializer(BookingSerializer):
 
 
 class BookingDetailSerializer(BookingGuestTotalsSerializer):
+    check_in_date_status = serializers.SerializerMethodField()
+
+    @staticmethod
+    def get_check_in_date_status(obj):
+        from booking.remittance_services import hotel_timezone
+        today = timezone.localdate(timezone=hotel_timezone(obj.hotel))
+        return ("upcoming" if today < obj.check_in
+                else "past" if today >= obj.check_out else "active")
+
     rooms = BookingDetailRoomSerializer(many=True, read_only=True)
     invoice_adjustments = serializers.SerializerMethodField()
 

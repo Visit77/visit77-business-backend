@@ -142,3 +142,24 @@ class HotelOTAActionTests(TestCase):
         update_hotel_ota_status(self.booking, status='cancel')
         self.assertEqual(DailyInventory.objects.get(room_type=self.room, stay_date=self.start).reserved_rooms, 2)
         self.assertEqual(availability_for_hotel(self.hotel, self.start, self.end)[0]['available_rooms'], 3)
+
+
+    def test_booking_detail_returns_integer_room_nights_and_hotel_date_status(self):
+        from unittest.mock import patch
+        from datetime import datetime, timezone as dt_timezone
+        self.hotel.timezone = "Asia/Yangon"
+        self.hotel.save(update_fields=["timezone"])
+        detail_url = f'/api/v1/admin/bookings/{self.booking.pk}/'
+        # UTC previous day is already check-in day in the hotel's timezone.
+        for local_day, expected in ((self.start - timedelta(days=1), "upcoming"),
+                                    (self.start, "active"), (self.end, "past")):
+            instant = datetime.combine(local_day - timedelta(days=1), datetime.min.time(),
+                                       tzinfo=dt_timezone.utc) + timedelta(hours=18)
+            with patch("django.utils.timezone.now", return_value=instant):
+                response = self.client.get(detail_url)
+            self.assertEqual(response.status_code, 200, response.data)
+            data = response.data['data']
+            self.assertEqual(data['check_in_date_status'], expected)
+            self.assertEqual(data['nights'], 2)
+            self.assertEqual(data['rooms'][0]['nights'], 2)
+            self.assertIsInstance(data['rooms'][0]['nights'], int)
