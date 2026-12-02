@@ -201,3 +201,15 @@ class HotelOTAActionTests(TestCase):
                 self.assertEqual(str(data['rooms'][0]['booking_id']), str(self.booking.pk))
         self.assertEqual(self.client.get(url, {'search': 'nothingmatches'}).data['data']['count'], 0)
         self.assertEqual(self.client.get(url, {'search': '  '}).data['data']['count'], 2)
+
+    def test_room_views_from_core_view_options_in_records_and_detail(self):
+        views = [{'id': 5, 'name': 'Sea View'}, {'id': 6, 'name': 'City View'}]
+        self.room.core_snapshot = {'view_options': [{'room_view': view} for view in views]}
+        self.room.save(update_fields=['core_snapshot'])
+        records = self.client.get('/api/v1/admin/ota-records/').data['data']['rooms']
+        self.assertEqual(records[0]['room_views'], views)
+        response = self.client.get(f'/api/v1/admin/bookings/{self.booking.pk}/')
+        self.assertEqual(response.status_code, 200, response.data)
+        room = response.data['data']['rooms'][0]
+        self.assertEqual(room['room_views'], views)
+        self.assertEqual(room['room_type']['room_views'], views)

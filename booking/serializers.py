@@ -1,3 +1,4 @@
+from booking.room_views import snapshot_room_views
 from booking.hotel_policies import public_hotel_policies
 from datetime import timedelta, timezone as datetime_timezone
 from decimal import Decimal, InvalidOperation
@@ -340,6 +341,7 @@ class PublicOTARoomTypeCatalogSerializer(serializers.ModelSerializer):
     room_standard = serializers.SerializerMethodField()
     room_build_type = serializers.SerializerMethodField()
     room_view = serializers.SerializerMethodField()
+    room_views = serializers.SerializerMethodField()
     room_area = serializers.SerializerMethodField()
     room_area_from = serializers.SerializerMethodField()
     room_area_to = serializers.SerializerMethodField()
@@ -419,7 +421,11 @@ class PublicOTARoomTypeCatalogSerializer(serializers.ModelSerializer):
         return self._snapshot_value(obj, "room_build_type")
 
     def get_room_view(self, obj):
-        return self._snapshot_value(obj, "room_view")
+        views = self.get_room_views(obj)
+        return views[0] if views else None
+
+    def get_room_views(self, obj):
+        return snapshot_room_views(obj.core_snapshot)
 
     def get_room_area(self, obj):
         return self._snapshot_value(obj, "room_area")
@@ -581,7 +587,7 @@ class PublicOTARoomTypeCatalogSerializer(serializers.ModelSerializer):
         fields = [
             "room_type_id", "core_room_type_id", "name", "description", "cover_image_url",
             "photos", "amenities", "facilities", "policies", "hotel_policies", "bed_type", "beds",
-            "room_standard", "room_build_type", "room_view", "room_area", "room_area_from",
+            "room_standard", "room_build_type", "room_view", "room_views", "room_area", "room_area_from",
             "room_area_to", "area_unit", "size_sqft", "max_adults", "max_children",
             "max_occupancy", "default_prices", "default_price", "rate_plans", "breakfast",
             "meal_plans", "ota_enabled_room_count", "ota_open_room_count", "ota_enabled", "ota_available",
@@ -1567,6 +1573,12 @@ class BookingRoomNightSerializer(serializers.ModelSerializer):
 
 
 class BookingRoomSerializer(serializers.ModelSerializer):
+    room_views = serializers.SerializerMethodField()
+
+    @staticmethod
+    def get_room_views(obj):
+        return snapshot_room_views(obj.room_type.core_snapshot)
+
     nights = BookingRoomNightSerializer(many=True, read_only=True)
     room_type_name = serializers.CharField(source="room_type.name", read_only=True)
     room_type_id = serializers.CharField(source="room_type.id", read_only=True)
@@ -1671,7 +1683,7 @@ class BookingDetailRoomSerializer(BookingRoomSerializer):
                 continue
             room = assignment.physical_room
             snapshot = room.core_snapshot or {}
-            room_views = snapshot.get("room_views") or []
+            room_views = snapshot_room_views(snapshot)
             beds = snapshot.get("beds") or []
             bed_type = snapshot.get("bed_type")
             if not bed_type and beds:
@@ -1703,7 +1715,7 @@ class BookingDetailRoomSerializer(BookingRoomSerializer):
                 "bed_type": bed_type or room_type_snapshot.get("bed_type"),
                 "beds": beds or room_type_snapshot.get("beds") or [],
                 "room_view": snapshot.get("room_view") or (room_views[0] if room_views else None) or room_type_snapshot.get("room_view"),
-                "room_views": room_views or room_type_snapshot.get("room_views") or [],
+                "room_views": room_views or snapshot_room_views(room_type_snapshot),
                 "room_area": room_area,
                 "area_unit": area_unit,
                 "size_sqft": room_area if area_unit == "sqft" else snapshot.get("size_sqft"),
