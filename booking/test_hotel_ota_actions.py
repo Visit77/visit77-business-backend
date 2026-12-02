@@ -226,3 +226,36 @@ class HotelOTAActionTests(TestCase):
         self.assertEqual(detail['bed_type'], bed_type)
         self.assertEqual(detail['beds'], beds)
         self.assertEqual(detail['room_type']['bed_type'], bed_type)
+
+    def test_ota_guest_records_search_order_pagination_and_contact_fallback(self):
+        from booking.models import Guest
+        Guest.objects.create(booking=self.booking, name='Alice', phone='09123456', email='alice@example.com')
+        Guest.objects.create(booking=self.booking, name='Bob', phone='09987654', email='bob@example.com')
+        # Multiple rooms must not duplicate the booking's guests.
+        BookingRoom.objects.create(booking=self.booking, room_type=self.room, rate_plan=self.plan, quantity=1)
+        url = '/api/v1/admin/ota-guest-records/'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        data = response.data['data']
+        self.assertEqual(data['count'], 2)
+        self.assertEqual(data['guests'][0]['check_in_date_status'], 'upcoming')
+        self.assertEqual(len(data['guests'][0]['rooms']), 2)
+        for search in (' alice ', '09123456', 'ALICE@EXAMPLE.COM'):
+            result = self.client.get(url, {'search': search}).data['data']
+            self.assertEqual(result['count'], 1)
+            self.assertEqual(result['guests'][0]['guest']['name'], 'Alice')
+        self.booking.refresh_from_db()
+        code = self.booking.booking_code
+        result = self.client.get(url, {'search': code[-6:], 'limit': 1, 'offset': 2}).data['data']
+        self.assertEqual(result['count'], 2)
+        self.assertEqual(result['returned_count'], 1)
+        self.assertEqual(result['guests'][0]['guest']['name'], 'Bob')
+        self.assertFalse(result['has_next'])
+        self.assertEqual(self.client.get(url, {'offset': 0}).status_code, 400)
+        self.booking.guests.all().delete()
+        result = self.client.get(url).data['data']
+        self.assertEqual(result['count'], 1)
+        self.assertIsNone(result['guests'][0]['guest_id'])
+        self.assertEqual(result['guests'][0]['guest']['name'], self.booking.contact_name)
+        self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='88')
+        self.assertNotEqual(self.client.get(url).status_code, 200)

@@ -3126,6 +3126,76 @@ class OTARecordListView(APIView):
         })
 
 
+class OTAGuestRecordListView(APIView):
+    """One row per guest and OTA booking, with rooms grouped under that row."""
+    permission_classes = [HasBookingAdminKey]
+    business_scoped = True
+
+    def get(self, request):
+        hotel = OTARoomSelectionView._hotel(request)
+        search = str(request.query_params.get("search") or "").strip()
+        raw_limit = request.query_params.get("limit")
+        raw_offset = request.query_params.get("offset")
+        paginate = raw_limit not in (None, "") or raw_offset not in (None, "")
+        limit = _positive_query_int(request, "limit", 20) if paginate else None
+        offset = _positive_query_int(request, "offset", 1) if paginate else 1
+        bookings = Booking.objects.filter(hotel=hotel, source=Booking.Source.OTA,
+            inventory_mode=hotel.inventory_mode,
+            status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT])
+        if search:
+            bookings = bookings.filter(Q(booking_code__icontains=search) | Q(reference__icontains=search)
+                | Q(contact_name__icontains=search) | Q(contact_phone__icontains=search)
+                | Q(contact_email__icontains=search) | Q(guests__name__icontains=search)
+                | Q(guests__phone__icontains=search) | Q(guests__email__icontains=search)).distinct()
+        bookings = bookings.prefetch_related("guests", "rooms__room_type").order_by("-check_in", "-created_at", "-id")
+        from booking.remittance_services import hotel_timezone
+        zone = hotel_timezone(hotel)
+        today = timezone.localdate(timezone=zone)
+        results = []
+        for booking in bookings:
+            rooms = list(booking.rooms.all())
+            guests = [{"id": guest.id, "name": guest.name, "phone": guest.phone,
+                       "email": guest.email, "is_primary": guest.is_primary}
+                      for guest in sorted(booking.guests.all(), key=lambda guest: guest.id)]
+            if not guests:
+                guests = [{"id": None, "name": booking.contact_name, "phone": booking.contact_phone,
+                           "email": booking.contact_email, "is_primary": True}]
+            created = timezone.localtime(booking.created_at, timezone=zone)
+            days_ago = max((today - created.date()).days, 0)
+            for guest in guests:
+                if search and not any(search.casefold() in str(value or "").casefold() for value in
+                    (booking.booking_code, booking.reference, guest["name"], guest["phone"], guest["email"])):
+                    continue
+                results.append({
+                    "guest_id": guest["id"], "guest": guest,
+                    "booking_id": str(booking.id), "booking_code": booking.booking_code,
+                    "booking_reference": booking.reference, "booking_status": booking.status,
+                    **booking.hotel_ota_status_payload,
+                    "check_in": booking.check_in, "check_out": booking.check_out,
+                    "check_in_date_status": ("upcoming" if today < booking.check_in
+                                             else "past" if today >= booking.check_out else "active"),
+                    "nights": booking.nights,
+                    "guest_count": sum(room.adults + room.children for room in rooms),
+                    "room_type_name": ", ".join(dict.fromkeys(room.room_type.name for room in rooms)),
+                    "rooms": [{"booking_room_id": room.id, "room_type_id": room.room_type_id,
+                               "core_room_type_id": room.room_type.core_room_type_id,
+                               "room_type_name": room.room_type.name, "quantity": room.quantity,
+                               "adults": room.adults, "children": room.children} for room in rooms],
+                    "created_at": booking.created_at, "created_date": created.date(),
+                    "created_time": created.strftime("%H:%M"), "created_days_ago": days_ago,
+                    "created_at_label": "Today" if days_ago == 0 else "Yesterday" if days_ago == 1 else f"{days_ago} days ago",
+                })
+        count = len(results)
+        if paginate:
+            results = results[(offset - 1) * limit:offset * limit]
+        total_pages = (count + limit - 1) // limit if limit else int(count > 0)
+        return success({"inventory_mode": hotel.inventory_mode, "timezone": str(zone),
+            "ordering": "-check_in", "count": count, "returned_count": len(results),
+            "limit": limit, "offset": offset if paginate else None, "total_pages": total_pages,
+            "has_next": bool(paginate and offset < total_pages),
+            "has_previous": bool(paginate and offset > 1), "guests": results})
+
+
 class OTARoomSaleStatusView(APIView):
     permission_classes = [HasBookingAdminKey]
     business_scoped = True
