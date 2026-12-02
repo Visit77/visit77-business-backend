@@ -174,3 +174,30 @@ class HotelOTAActionTests(TestCase):
         self.assertEqual(str(response.data['data']['id']), str(self.booking.pk))
         self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='88')
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+    def test_ota_records_search_code_suffix_room_and_guest_contacts_before_pagination(self):
+        from booking.models import Guest
+        self.booking.booking_code = 'V77-HTL-26-123456'
+        self.booking.contact_name = 'Contact Person'
+        self.booking.contact_phone = '09987654321'
+        self.booking.contact_email = 'contact@example.com'
+        self.booking.save(update_fields=['booking_code', 'contact_name', 'contact_phone', 'contact_email'])
+        for name in ('Alice Guest', 'Alice Second'):
+            Guest.objects.create(booking=self.booking, name=name, phone='09123456789', email='alice@example.com')
+        other = Booking.objects.create(hotel=self.hotel, reference='UNRELATED', source='ota',
+            status='confirmed', inventory_mode='room_type_count', check_in=self.start, check_out=self.end,
+            contact_name='Bob', contact_phone='0900000')
+        room = RoomType.objects.create(hotel=self.hotel, core_room_type_id=302, name='Single')
+        BookingRoom.objects.create(booking=other, room_type=room, rate_plan=self.plan, quantity=1)
+        url = '/api/v1/admin/ota-records/'
+        for search in ('123456', 'V77-HTL-26-123456', 'double', ' alice ', '09123456789',
+                       'ALICE@EXAMPLE.COM', 'Contact Person', '09987654321', 'contact@example.com'):
+            with self.subTest(search=search):
+                response = self.client.get(url, {'search': search, 'limit': 1, 'offset': 1})
+                self.assertEqual(response.status_code, 200, response.data)
+                data = response.data['data']
+                self.assertEqual(data['count'], 1)
+                self.assertEqual(str(data['rooms'][0]['booking_id']), str(self.booking.pk))
+        self.assertEqual(self.client.get(url, {'search': 'nothingmatches'}).data['data']['count'], 0)
+        self.assertEqual(self.client.get(url, {'search': '  '}).data['data']['count'], 2)

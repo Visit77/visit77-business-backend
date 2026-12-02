@@ -2930,6 +2930,19 @@ class OTARecordListView(APIView):
                 Booking.Status.CHECKED_OUT,
             ],
         )
+        search = str(request.query_params.get("search") or "").strip()
+        if search:
+            booking_rooms = booking_rooms.filter(
+                Q(booking__booking_code__icontains=search)
+                | Q(booking__reference__icontains=search)
+                | Q(room_type__name__icontains=search)
+                | Q(booking__contact_name__icontains=search)
+                | Q(booking__contact_phone__icontains=search)
+                | Q(booking__contact_email__icontains=search)
+                | Q(booking__guests__name__icontains=search)
+                | Q(booking__guests__phone__icontains=search)
+                | Q(booking__guests__email__icontains=search)
+            ).distinct()
         booking_rooms = booking_rooms.select_related(
             "room_type",
             "booking",

@@ -1740,6 +1740,25 @@ class BookingAddOnSerializer(serializers.ModelSerializer):
 
 
 class PaymentSerializer(serializers.ModelSerializer):
+    payment_method = serializers.SerializerMethodField()
+    payment_method_label = serializers.SerializerMethodField(method_name="get_payment_method")
+
+    @staticmethod
+    def get_payment_method(obj):
+        metadata = obj.metadata or {}
+        aya = metadata.get("aya") or {}
+        core = metadata.get("core_payment") or {}
+        raw = (aya.get("card_type_name") or aya.get("cardTypeName")
+               or core.get("payment_method") or aya.get("channel")
+               or metadata.get("payment_method"))
+        if not raw:
+            return None
+        raw = str(raw).strip()
+        labels = {"mmqr": "MMQR", "mpu": "MPU", "visa": "Visa",
+                  "mastercard": "Mastercard", "jcb": "JCB", "ayapay": "AYA Pay"}
+        key = raw.lower().replace("_", "").replace(" ", "").replace("-", "")
+        return labels.get(key, raw) or None
+
     current_invoice_number = serializers.CharField(source="invoice.invoice_number", read_only=True)
     receipt_pdf_url = serializers.SerializerMethodField()
 
