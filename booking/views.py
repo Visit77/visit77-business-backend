@@ -1,3 +1,4 @@
+from booking.room_beds import snapshot_bed_type
 from booking.room_views import snapshot_room_views
 from django.shortcuts import get_object_or_404
 from collections import defaultdict
@@ -2201,7 +2202,7 @@ class OTARoomSelectionView(APIView):
                 room_standard.get("id") if isinstance(room_standard, dict) else None
             ),
             "beds": beds,
-            "bed_type": snapshot.get("bed_type") or (bed_types[0] if bed_types else None),
+            "bed_type": snapshot_bed_type(snapshot) or snapshot_bed_type(room_type_snapshot),
             "bed_types": bed_types,
             "room_view": room_view,
             "room_views": room_views,
@@ -2903,7 +2904,7 @@ class OTARecordListView(APIView):
                 room_standard.get("id") if isinstance(room_standard, dict) else None
             ),
             "beds": beds,
-            "bed_type": snapshot.get("bed_type") or (bed_types[0] if bed_types else None),
+            "bed_type": snapshot_bed_type(snapshot),
             "bed_types": bed_types,
             "room_view": room_view,
             "room_views": room_views,

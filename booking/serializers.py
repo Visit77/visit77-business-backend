@@ -1,3 +1,4 @@
+from booking.room_beds import snapshot_bed_type
 from booking.room_views import snapshot_room_views
 from booking.hotel_policies import public_hotel_policies
 from datetime import timedelta, timezone as datetime_timezone
@@ -409,7 +410,7 @@ class PublicOTARoomTypeCatalogSerializer(serializers.ModelSerializer):
         return default_plan.cancellation_policy if default_plan else None
 
     def get_bed_type(self, obj):
-        return self._snapshot_value(obj, "bed_type")
+        return snapshot_bed_type(obj.core_snapshot)
 
     def get_beds(self, obj):
         return self._snapshot_value(obj, "beds", []) or []
@@ -1573,6 +1574,17 @@ class BookingRoomNightSerializer(serializers.ModelSerializer):
 
 
 class BookingRoomSerializer(serializers.ModelSerializer):
+    bed_type = serializers.SerializerMethodField()
+    beds = serializers.SerializerMethodField()
+
+    @staticmethod
+    def get_bed_type(obj):
+        return snapshot_bed_type(obj.room_type.core_snapshot)
+
+    @staticmethod
+    def get_beds(obj):
+        return (obj.room_type.core_snapshot or {}).get("beds") or []
+
     room_views = serializers.SerializerMethodField()
 
     @staticmethod
@@ -1712,7 +1724,7 @@ class BookingDetailRoomSerializer(BookingRoomSerializer):
                 "ota_enabled": room.ota_enabled,
                 "ota_sale_open": room.ota_sale_open,
                 "room_standard": snapshot.get("room_standard") or room_type_snapshot.get("room_standard"),
-                "bed_type": bed_type or room_type_snapshot.get("bed_type"),
+                "bed_type": snapshot_bed_type(snapshot) or snapshot_bed_type(room_type_snapshot),
                 "beds": beds or room_type_snapshot.get("beds") or [],
                 "room_view": snapshot.get("room_view") or (room_views[0] if room_views else None) or room_type_snapshot.get("room_view"),
                 "room_views": room_views or snapshot_room_views(room_type_snapshot),

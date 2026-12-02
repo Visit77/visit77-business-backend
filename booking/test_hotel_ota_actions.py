@@ -213,3 +213,16 @@ class HotelOTAActionTests(TestCase):
         room = response.data['data']['rooms'][0]
         self.assertEqual(room['room_views'], views)
         self.assertEqual(room['room_type']['room_views'], views)
+
+
+    def test_bed_type_falls_back_to_multi_bed_snapshot_in_records_and_detail(self):
+        bed_type = {'id': 8, 'name': 'King Bed'}
+        beds = [{'id': 99, 'bed_type': bed_type, 'quantity': 1}]
+        self.room.core_snapshot = {'bed_type': None, 'beds': beds}
+        self.room.save(update_fields=['core_snapshot'])
+        records = self.client.get('/api/v1/admin/ota-records/').data['data']['rooms']
+        self.assertEqual(records[0]['bed_type'], bed_type)
+        detail = self.client.get(f'/api/v1/admin/bookings/{self.booking.pk}/').data['data']['rooms'][0]
+        self.assertEqual(detail['bed_type'], bed_type)
+        self.assertEqual(detail['beds'], beds)
+        self.assertEqual(detail['room_type']['bed_type'], bed_type)
