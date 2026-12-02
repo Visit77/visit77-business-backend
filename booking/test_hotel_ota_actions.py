@@ -163,3 +163,14 @@ class HotelOTAActionTests(TestCase):
             self.assertEqual(data['nights'], 2)
             self.assertEqual(data['rooms'][0]['nights'], 2)
             self.assertIsInstance(data['rooms'][0]['nights'], int)
+
+
+    def test_detail_survives_inventory_mode_change_but_enforces_business_scope(self):
+        self.hotel.inventory_mode = Hotel.InventoryMode.PHYSICAL_ROOM
+        self.hotel.save(update_fields=['inventory_mode'])
+        url = f'/api/v1/admin/bookings/{self.booking.pk}/'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(str(response.data['data']['id']), str(self.booking.pk))
+        self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='88')
+        self.assertEqual(self.client.get(url).status_code, 404)

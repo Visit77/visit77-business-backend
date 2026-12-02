@@ -5840,12 +5840,15 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         return BookingSerializer
 
     def get_queryset(self):
-        return self.scope_queryset(
-            Booking.objects.select_related("hotel").prefetch_related(
+        queryset = Booking.objects.select_related("hotel").prefetch_related(
                 "rooms__nights", "rooms__room_type", "rooms__rate_plan",
                 "rooms__assignments__physical_room", "guests__identity_documents", "add_ons", "payments",
                 "invoices__lines", "invoices__receipts",
-            ).filter(
+            )
+        # Historical bookings remain readable after hotel inventory mode changes.
+        if self.action == "retrieve":
+            return self.scope_queryset(queryset)
+        return self.scope_queryset(queryset.filter(
                 # PMS always operates physical rooms; room_type_count is only
                 # the OTA allotment and may be the hotel's currently selected
                 # OTA mode.
