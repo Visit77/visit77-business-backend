@@ -1408,6 +1408,41 @@ class SuperAdminRemittancePaymentDateView(SuperAdminRemittancePaymentListView):
         return success({**group, **metadata})
 
 
+class SuperAdminHotelUnpaidRemittanceListView(APIView):
+    authentication_classes = [CoreJWTAuthentication]
+    permission_classes = [IsCoreRemittanceFinance]
+    finance_read_only = True
+
+    def get(self, request, hotel_id):
+        hotel = Hotel.objects.filter(id=hotel_id, is_active=True,
+            package__in=[Hotel.Package.OTA, Hotel.Package.OTA_PMS]).first()
+        if not hotel:
+            raise ValidationError({"hotel_id": "OTA hotel was not found."})
+        offset, limit = _pagination(request)
+        unpaid = Q(status__in=[OTARemittance.Status.PENDING, OTARemittance.Status.CHECKED],
+                   net_remittance_amount__gt=0)
+        paid = Q(status__in=[OTARemittance.Status.PAID, OTARemittance.Status.RECEIVED],
+                 paid_at__gte=timezone.now() - timedelta(hours=24))
+        records = OTARemittance.objects.filter(unpaid | paid, hotel=hotel).select_related(
+            "hotel", "checked_by", "paid_by", "received_by").prefetch_related("items").order_by("-period_to", "-id")
+        count = records.count()
+        start = (offset - 1) * limit
+        results = []
+        for record in records[start:start + limit]:
+            data = remittance_data(record, request=request)
+            is_unpaid = record.status in {OTARemittance.Status.PENDING, OTARemittance.Status.CHECKED}
+            data.update(action="pay" if is_unpaid else "paid",
+                        action_label="Pay" if is_unpaid else "Paid",
+                        detail_url=request.build_absolute_uri(f"/api/v1/superadmin/remittances/{record.id}/"))
+            results.append(data)
+        total_pages = (count + limit - 1) // limit
+        return success({"hotel_id": hotel.id, "core_business_id": hotel.core_business_id,
+            "hotel_name": hotel.name, "unpaid_week_count": records.filter(unpaid).count(),
+            "paid_display_hours": 24, "count": count, "offset": offset, "limit": limit,
+            "total_pages": total_pages, "has_next": offset < total_pages,
+            "has_previous": offset > 1, "results": results})
+
+
 class SuperAdminRemittanceHistoryView(APIView):
     authentication_classes = [CoreJWTAuthentication]
     permission_classes = [IsCoreRemittanceFinance]

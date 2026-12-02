@@ -86,6 +86,7 @@ from booking.remittance_views import (
     SuperAdminRemittanceCheckView,
     SuperAdminRemittanceDetailView,
     SuperAdminRemittanceHistoryView,
+    SuperAdminHotelUnpaidRemittanceListView,
     SuperAdminRemittanceListView,
     SuperAdminRemittancePaymentListView,
     SuperAdminRemittancePaymentDateView,
@@ -126,6 +127,7 @@ urlpatterns = [
         SuperAdminHotelPayoutOptionView.as_view(),
     ),
     path("superadmin/remittances/", SuperAdminRemittanceListView.as_view()),
+    path("superadmin/hotels/<int:hotel_id>/remittances/unpaid/", SuperAdminHotelUnpaidRemittanceListView.as_view()),
     path("superadmin/remittances/history/", SuperAdminRemittanceHistoryView.as_view()),
     path(
         "superadmin/remittances/payment-list/",

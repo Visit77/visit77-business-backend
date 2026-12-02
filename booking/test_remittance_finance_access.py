@@ -109,3 +109,44 @@ class RemittanceFinanceAccessTests(TestCase):
         self.assertEqual(data['action_counts']['all'], 4)
         self.assertEqual(data['action_counts']['paid'], 2)
         self.assertEqual(data['paid_display_hours'], 24)
+
+    @patch("booking.integrations.core.CoreClient.get", return_value={"finance_access": True})
+    def test_hotel_unpaid_periods_include_recent_paid_and_link_existing_detail(self, core):
+        from datetime import timedelta
+        from django.utils import timezone
+        from booking.models import OTARemittance
+        hotel = Hotel.objects.create(core_business_id=777, name='Periods Hotel', package='ota')
+        other = Hotel.objects.create(core_business_id=778, name='Other', package='ota')
+        now = timezone.now()
+        expected = []
+        for index, (status, amount, hours) in enumerate((
+            ('pending', 100, None), ('checked', 200, None), ('pending', 0, None),
+            ('checked', -1, None), ('accruing', 300, None), ('failed', 400, None),
+            ('paid', 100, 23), ('received', 200, 23), ('paid', 100, 25),
+            ('received', 100, None),
+        )):
+            day = date(2026, 10, 1) + timedelta(days=index)
+            row = OTARemittance.objects.create(hotel=hotel, period_from=day, period_to=day,
+                status=status, net_remittance_amount=amount,
+                paid_at=now-timedelta(hours=hours) if hours is not None else None)
+            if index in (0, 1, 6, 7):
+                expected.append(row.id)
+        OTARemittance.objects.create(hotel=other, period_from=date(2026,10,1),
+            period_to=date(2026,10,1), net_remittance_amount=100, status='pending')
+        url = f'/api/v1/superadmin/hotels/{hotel.id}/remittances/unpaid/'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.data)
+        data = response.data['data']
+        self.assertEqual(data['unpaid_week_count'], 2)
+        self.assertEqual(data['count'], 4)
+        self.assertEqual([row['id'] for row in data['results']], expected[::-1])
+        self.assertEqual([row['action'] for row in data['results']], ['paid', 'paid', 'pay', 'pay'])
+        self.assertIn(f'/remittances/{expected[0]}/', data['results'][-1]['detail_url'])
+        self.assertEqual(self.client.get(data['results'][-1]['detail_url']).status_code, 200)
+        page = self.client.get(url, {'offset': 2, 'limit': 2}).data['data']
+        self.assertEqual(page['unpaid_week_count'], 2)
+        self.assertEqual(len(page['results']), 2)
+        self.assertFalse(page['has_next'])
+        self.assertEqual(self.client.get(url, {'offset': 0}).status_code, 400)
+        core.return_value = {'finance_access': False}
+        self.assertEqual(self.client.get(url).status_code, 403)
