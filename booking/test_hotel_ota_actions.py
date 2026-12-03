@@ -259,3 +259,17 @@ class HotelOTAActionTests(TestCase):
         self.assertEqual(result['guests'][0]['guest']['name'], self.booking.contact_name)
         self.client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='88')
         self.assertNotEqual(self.client.get(url).status_code, 200)
+
+
+    def test_ota_records_and_guests_keep_confirmed_history_after_mode_change(self):
+        self.hotel.inventory_mode = Hotel.InventoryMode.PHYSICAL_ROOM
+        self.hotel.save(update_fields=['inventory_mode'])
+        for path, key in (('/api/v1/admin/ota-records/', 'rooms'),
+                          ('/api/v1/admin/ota-guest-records/', 'guests')):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data['data']['count'], 1)
+            self.assertEqual(response.data['data'][key][0]['booking_id'], str(self.booking.pk))
+        self.booking.status = Booking.Status.CANCELED
+        self.booking.save(update_fields=['status'])
+        self.assertEqual(self.client.get('/api/v1/admin/ota-records/').data['data']['count'], 0)

@@ -2925,7 +2925,6 @@ class OTARecordListView(APIView):
         booking_rooms = BookingRoom.objects.filter(
             room_type__hotel=hotel,
             booking__source=Booking.Source.OTA,
-            booking__inventory_mode=hotel.inventory_mode,
             booking__status__in=[
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,
@@ -3140,7 +3139,6 @@ class OTAGuestRecordListView(APIView):
         limit = _positive_query_int(request, "limit", 20) if paginate else None
         offset = _positive_query_int(request, "offset", 1) if paginate else 1
         bookings = Booking.objects.filter(hotel=hotel, source=Booking.Source.OTA,
-            inventory_mode=hotel.inventory_mode,
             status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT])
         if search:
             bookings = bookings.filter(Q(booking_code__icontains=search) | Q(reference__icontains=search)
