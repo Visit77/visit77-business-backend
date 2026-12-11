@@ -37,9 +37,13 @@ class MerchantVerificationSyncTests(TestCase):
         self.assertEqual(_merchant_verification_data(hotel)['payment_account_number'], '001234')
         bundle['merchant_verification']['bank_account_number'] = '009999'
         bundle['merchant_verification']['version'] = 2
+        bundle['merchant_verification']['bank_wallet'] = {'id': 4, 'name': 'KBZ Pay'}
+        bundle['merchant_verification']['bank_name'] = 'KBZ Pay'
         event('updated')
         self.assertEqual(_merchant_verification_data(hotel)['payment_account_number'], '009999')
         self.assertEqual(hotel.core_snapshot['merchant_verification']['version'], 2)
+        self.assertEqual(_merchant_verification_data(hotel)['bank_wallet'], {'id': 4, 'name': 'KBZ Pay'})
+        self.assertEqual(_merchant_verification_data(hotel)['bank_or_mobile_wallet_name'], 'KBZ Pay')
         bundle['merchant_verification'] = None
         event('deleted')
         self.assertNotIn('merchant_verification', hotel.core_snapshot)
