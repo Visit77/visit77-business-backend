@@ -1,3 +1,4 @@
+from booking.core_room_rates import CoreRoomTypeRatePlansView
 from booking.coupon_views import CouponCampaignAdminView, CouponCampaignDetailView, CouponCampaignDiscoveryView, CouponClaimView, MyCouponDetailView, MyCouponsView
 from booking.directory_pricing import AdminDirectoryMinimumPricesView
 from django.urls import path
@@ -223,6 +224,7 @@ urlpatterns = [
     path("coupon-campaigns/<int:campaign_id>/claim/", CouponClaimView.as_view()),
     path("me/coupons/", MyCouponsView.as_view()),
     path("me/coupons/<uuid:coupon_id>/", MyCouponDetailView.as_view()),
+    path("admin/core-room-types/<int:core_room_type_id>/rate-plans/", CoreRoomTypeRatePlansView.as_view()),
     path("admin/directory/minimum-room-prices/", AdminDirectoryMinimumPricesView.as_view()),
     path("admin/availability/hotel-ids/", AdminAvailableHotelIdsView.as_view()),
     path("admin/ota/hotel-ids/", AdminOTAHotelIdsView.as_view()),
