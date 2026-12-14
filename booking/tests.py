@@ -8009,7 +8009,7 @@ class BookingApiTests(BookingServiceTests):
 
         response = self.client.post(f"/api/v1/public/bookings/{token}/aya-payment/", {"channel": "MMQR", "method": "QR"}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data["data"]["booking"]["status"], Booking.Status.PENDING_PAYMENT)
+        self.assertEqual(response.data["data"]["booking"]["status"], Booking.Status.WAITING_PAYMENT)
         self.assertEqual(response.data["data"]["checkout"]["checkout_type"], "form_post")
         core_post.assert_called_once()
         self.assertEqual(core_post.call_args.args[0], "direct-booking/hotel-bookings/aya-checkout/")

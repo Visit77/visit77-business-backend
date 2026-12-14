@@ -899,11 +899,14 @@ class Booking(models.Model):
 
     class Status(models.TextChoices):
         PENDING_PAYMENT = "pending_payment", "Pending payment"
+        WAITING_PAYMENT = "waiting_payment", "Waiting payment"
         CONFIRMED = "confirmed", "Confirmed"
         CHECKED_IN = "checked_in", "Checked in"
         CHECKED_OUT = "checked_out", "Checked out"
         CANCELED = "canceled", "Canceled"
         EXPIRED = "expired", "Expired"
+
+    PAYMENT_PENDING_STATUSES = (Status.PENDING_PAYMENT, Status.WAITING_PAYMENT)
 
     class SettlementStatus(models.TextChoices):
         UNPAID = "unpaid", "Unpaid"

@@ -195,7 +195,7 @@ def ota_sellable_room_count_for_date(room_type, stay_date):
         physical_room_id__in=eligible_room_ids,
         released_at__isnull=True,
         booking_room__booking__status__in=[
-            Booking.Status.PENDING_PAYMENT,
+            Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
             Booking.Status.CONFIRMED,
             Booking.Status.CHECKED_IN,
         ],
@@ -364,7 +364,7 @@ def reconcile_daily_inventory_for_room_type(room_type, check_in, check_out):
         booking__hotel_ota_inventory_released=False,
         booking__inventory_mode=room_type.hotel.inventory_mode,
         booking__status__in=[
-            Booking.Status.PENDING_PAYMENT,
+            Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
             Booking.Status.CONFIRMED,
             Booking.Status.CHECKED_IN,
         ],
@@ -386,7 +386,7 @@ def reconcile_daily_inventory_for_room_type(room_type, check_in, check_out):
         held_rooms = sum(
             booking_room.quantity
             for booking_room in active_rooms
-            if booking_room.booking.status == Booking.Status.PENDING_PAYMENT
+            if booking_room.booking.status in Booking.PAYMENT_PENDING_STATUSES
             and booking_room.booking.check_in <= row.stay_date < booking_room.booking.check_out
         )
         reserved_rooms = sum(
@@ -971,7 +971,7 @@ def _ota_preference_standard_priority(booking_room, physical_room):
 
 def _available_physical_rooms_for_booking_room(booking_room):
     booking = booking_room.booking
-    overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
+    overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
     overlapping_room_ids = RoomAssignment.objects.filter(
         released_at__isnull=True,
         booking_room__booking__status__in=overlapping_statuses,
@@ -3039,7 +3039,7 @@ def restore_booking_hold_for_payment(booking):
 def record_payment(booking, data, auto_assign=True):
     booking = Booking.objects.select_for_update().get(pk=booking.pk)
     if (
-        booking.status == Booking.Status.PENDING_PAYMENT
+        booking.status in Booking.PAYMENT_PENDING_STATUSES
         and booking.hold_expires_at
         and booking.hold_expires_at <= timezone.now()
     ):
@@ -3086,7 +3086,7 @@ def record_payment(booking, data, auto_assign=True):
         commits_booking = payment.amount > 0 or coupon_only or zero_balance_confirmed
         if commits_booking:
             consume_booking_coupon(invoice)
-        was_pending = booking.status == Booking.Status.PENDING_PAYMENT
+        was_pending = booking.status in Booking.PAYMENT_PENDING_STATUSES
         booking.amount_paid += payment.amount
         # A successful full payment or accepted deposit commits the reservation.
         if commits_booking and was_pending:
@@ -3146,7 +3146,7 @@ def _default_rate_plan_for_room_type(room_type, guest_market):
 
 
 def _has_overlapping_room_assignment(physical_room, check_in, check_out, exclude_booking=None):
-    overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
+    overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
     queryset = RoomAssignment.objects.filter(
         physical_room=physical_room,
         released_at__isnull=True,
@@ -3361,12 +3361,12 @@ def create_walk_in_booking(data, idempotency_key=None, core_business_id=None, ch
             invoice_number=invoice.invoice_number,
             metadata=payment_payload["metadata"],
         )
-        if booking.status == Booking.Status.PENDING_PAYMENT:
+        if booking.status in Booking.PAYMENT_PENDING_STATUSES:
             _move_inventory(booking, "held_rooms", "reserved_rooms")
             booking.status = Booking.Status.CONFIRMED
             booking.hold_expires_at = None
             booking.save(update_fields=["status", "hold_expires_at", "updated_at"])
-    elif booking.status == Booking.Status.PENDING_PAYMENT:
+    elif booking.status in Booking.PAYMENT_PENDING_STATUSES:
         _move_inventory(booking, "held_rooms", "reserved_rooms")
         booking.status = Booking.Status.CONFIRMED
         booking.hold_expires_at = None
@@ -3443,7 +3443,7 @@ def create_admin_reservation(data, idempotency_key=None, core_business_id=None):
         booking.status = Booking.Status.CONFIRMED
         booking.hold_expires_at = None
         booking.save(update_fields=["status", "hold_expires_at", "updated_at"])
-    elif booking.status == Booking.Status.PENDING_PAYMENT:
+    elif booking.status in Booking.PAYMENT_PENDING_STATUSES:
         _move_inventory(booking, "held_rooms", "reserved_rooms")
         booking.status = Booking.Status.CONFIRMED
         booking.hold_expires_at = None
@@ -3485,7 +3485,7 @@ def update_reservation_for_check_in(booking, data, *, replace_payment=False):
     booking = Booking.objects.select_for_update().select_related("hotel").get(pk=booking.pk)
     if booking.hotel_ota_inventory_released:
         raise ValidationError("This OTA booking has released its inventory and cannot be rescheduled.")
-    if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED]:
+    if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED]:
         raise ValidationError("Only pending or confirmed reservations can be updated before check-in.")
 
     existing_rooms = list(
@@ -3556,7 +3556,7 @@ def update_reservation_for_check_in(booking, data, *, replace_payment=False):
         for item in booking.add_ons.all()
     ]
     old_inventory_field = (
-        "held_rooms" if booking.status == Booking.Status.PENDING_PAYMENT else "reserved_rooms"
+        "held_rooms" if booking.status in Booking.PAYMENT_PENDING_STATUSES else "reserved_rooms"
     )
     _move_inventory(booking, old_inventory_field)
 
@@ -3689,7 +3689,7 @@ def update_reservation_for_check_in(booking, data, *, replace_payment=False):
                 physical_room=physical_room,
                 released_at__isnull=True,
                 booking_room__booking__status__in=[
-                    Booking.Status.PENDING_PAYMENT,
+                    Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
                     Booking.Status.CONFIRMED,
                     Booking.Status.CHECKED_IN,
                 ],
@@ -3914,9 +3914,9 @@ def refund_quote(booking, at=None):
 @transaction.atomic
 def cancel_booking(booking):
     booking = Booking.objects.select_for_update().get(pk=booking.pk)
-    if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED]:
+    if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED]:
         raise ValidationError("This booking cannot be canceled.")
-    source = "held_rooms" if booking.status == Booking.Status.PENDING_PAYMENT else "reserved_rooms"
+    source = "held_rooms" if booking.status in Booking.PAYMENT_PENDING_STATUSES else "reserved_rooms"
     _move_inventory(booking, source)
     active_assignments = RoomAssignment.objects.filter(
         booking_room__booking=booking,
@@ -4075,7 +4075,7 @@ def restore_paid_room_type_count_no_show_booking(booking, as_of=None):
 @transaction.atomic
 def expire_pending_bookings():
     expired = 0
-    queryset = Booking.objects.select_for_update().filter(status=Booking.Status.PENDING_PAYMENT, hold_expires_at__lt=timezone.now())
+    queryset = Booking.objects.select_for_update().filter(status__in=Booking.PAYMENT_PENDING_STATUSES, hold_expires_at__lt=timezone.now())
     for booking in queryset:
         _move_inventory(booking, "held_rooms")
         booking.status = Booking.Status.EXPIRED
@@ -4090,7 +4090,7 @@ def deprovision_hotel(core_business_id):
     hotel = Hotel.objects.select_for_update().filter(core_business_id=core_business_id).first()
     if not hotel:
         return None
-    pending = list(Booking.objects.select_for_update().filter(hotel=hotel, status=Booking.Status.PENDING_PAYMENT))
+    pending = list(Booking.objects.select_for_update().filter(hotel=hotel, status__in=Booking.PAYMENT_PENDING_STATUSES))
     for booking in pending:
         _move_inventory(booking, "held_rooms")
         booking.status = Booking.Status.EXPIRED

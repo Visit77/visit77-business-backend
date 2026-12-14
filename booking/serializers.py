@@ -2812,7 +2812,7 @@ class BookingHistorySerializer(BookingGuestTotalsSerializer):
             return "active"
         if obj.status == Booking.Status.CONFIRMED and obj.check_in > today:
             return "upcoming"
-        if obj.status == Booking.Status.PENDING_PAYMENT:
+        if obj.status in Booking.PAYMENT_PENDING_STATUSES:
             return "pending"
         return obj.status
 

@@ -1570,7 +1570,7 @@ class PublicDemoPaymentView(APIView):
                 extra_dict={"duplicate": True},
             )
 
-        if booking.status != Booking.Status.PENDING_PAYMENT:
+        if booking.status not in Booking.PAYMENT_PENDING_STATUSES:
             raise ValidationError(
                 f"A booking in status '{booking.status}' cannot be demo-paid."
             )
@@ -1636,7 +1636,7 @@ class PublicZeroBalanceConfirmView(APIView):
         ).first()
         if booking.status == Booking.Status.CONFIRMED and existing:
             return success(BookingSerializer(booking, context={"request": request}).data)
-        if booking.status != Booking.Status.PENDING_PAYMENT:
+        if booking.status not in Booking.PAYMENT_PENDING_STATUSES:
             raise ValidationError(f"A booking in status '{booking.status}' cannot be confirmed.")
 
         invoice = booking.invoices.filter(
@@ -1666,7 +1666,7 @@ class PublicAYAPaymentView(APIView):
         booking = Booking.objects.filter(public_token=public_token).select_related("hotel").first()
         if not booking:
             raise NotFound("Booking not found.")
-        if booking.status != Booking.Status.PENDING_PAYMENT:
+        if booking.status not in Booking.PAYMENT_PENDING_STATUSES:
             raise ValidationError(f"A booking in status '{booking.status}' cannot start AYA payment.")
 
         amount_due = booking.grand_total - booking.amount_paid
@@ -1675,6 +1675,15 @@ class PublicAYAPaymentView(APIView):
 
         if booking.currency == "MMK" and amount_due != amount_due.to_integral_value():
             raise ValidationError("The booking balance must be a whole MMK amount for AYA payment.")
+
+        # Compare-and-set prevents a checkout retry from downgrading a payment
+        # already confirmed by a concurrent webhook.
+        updated = Booking.objects.filter(pk=booking.pk,
+            status__in=Booking.PAYMENT_PENDING_STATUSES).update(
+                status=Booking.Status.WAITING_PAYMENT, updated_at=timezone.now())
+        booking.refresh_from_db()
+        if not updated:
+            raise ValidationError(f"A booking in status '{booking.status}' cannot start AYA payment.")
 
         checkout = CoreClient().post("direct-booking/hotel-bookings/aya-checkout/", {
             "business_id": booking.hotel.core_business_id,
@@ -1689,6 +1698,7 @@ class PublicAYAPaymentView(APIView):
             "channel": request.data.get("channel") or "",
             "method": request.data.get("method") or "",
         })
+        booking.refresh_from_db()
         return success({
             "booking": BookingSerializer(booking).data,
             "checkout": checkout,
@@ -1755,7 +1765,7 @@ class CorePaymentSuccessView(APIView):
             )
 
         reconcile = data["reconcile"]
-        if booking.status != Booking.Status.PENDING_PAYMENT and not (
+        if booking.status not in Booking.PAYMENT_PENDING_STATUSES and not (
             reconcile and booking.status == Booking.Status.EXPIRED
         ):
             raise ValidationError(
@@ -1969,7 +1979,7 @@ class PMSAvailableRoomSearchView(APIView):
         overlapping_ids = RoomAssignment.objects.filter(
             released_at__isnull=True,
             booking_room__booking__status__in=[
-                Booking.Status.PENDING_PAYMENT,
+                Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,
             ],
@@ -2099,7 +2109,7 @@ class OTARoomSelectionView(APIView):
     def _total_booking_count(hotel, timeline_status="all"):
         today = timezone.localdate()
         live_statuses = [
-            Booking.Status.PENDING_PAYMENT,
+            Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
             Booking.Status.CONFIRMED,
             Booking.Status.CHECKED_IN,
         ]
@@ -2285,7 +2295,7 @@ class OTARoomSelectionView(APIView):
         for booking_room in booking_rooms:
             booking = booking_room.booking
             is_live = not booking.hotel_ota_inventory_released and booking.status in [
-                Booking.Status.PENDING_PAYMENT,
+                Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,
             ]
@@ -2442,7 +2452,7 @@ class OTARoomSelectionView(APIView):
             booking_room = assignment.booking_room
             booking = booking_room.booking
             is_live_status = booking.status in [
-                Booking.Status.PENDING_PAYMENT,
+                Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,
             ]
@@ -2512,7 +2522,7 @@ class OTARoomSelectionView(APIView):
             released_at__isnull=True,
             booking_room__booking__source=Booking.Source.OTA,
             booking_room__booking__inventory_mode=Hotel.InventoryMode.PHYSICAL_ROOM,
-            booking_room__booking__status__in=[Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED],
+            booking_room__booking__status__in=[Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED],
             booking_room__booking__check_out__gt=timezone.localdate(),
         ).values("physical_room_id").annotate(total=Count("id")).values_list("physical_room_id", "total"))
         grouped = {}
@@ -3229,7 +3239,7 @@ class OTARoomSaleStatusView(APIView):
                 booking_room__booking__source=Booking.Source.OTA,
                 booking_room__booking__inventory_mode=Hotel.InventoryMode.PHYSICAL_ROOM,
                 booking_room__booking__status__in=[
-                    Booking.Status.PENDING_PAYMENT,
+                    Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
                     Booking.Status.CONFIRMED,
                     Booking.Status.CHECKED_IN,
                 ],
@@ -4630,7 +4640,7 @@ class RoomTypeViewSet(RoomPricingMixin, AdminModelViewSet):
                     assignments__released_at__isnull=True,
                     assignments__booking_room__booking__source=Booking.Source.OTA,
                     assignments__booking_room__booking__status__in=[
-                        Booking.Status.PENDING_PAYMENT,
+                        Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT,
                         Booking.Status.CONFIRMED,
                         Booking.Status.CHECKED_IN,
                     ],
@@ -6010,7 +6020,7 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
             pk=self.get_object().pk
         )
         _require_physical_room_pms_booking(booking)
-        if booking.status not in [Booking.Status.CONFIRMED, Booking.Status.PENDING_PAYMENT]:
+        if booking.status not in [Booking.Status.CONFIRMED, Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT]:
             raise ValidationError("Only pending or confirmed reservations can use the check-in form.")
         updated_invoice = None
         if request.method == "PATCH":
@@ -6287,7 +6297,7 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
     @transaction.atomic
     def guest_identity_document(self, request, pk=None):
         booking = self.get_object()
-        if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED]:
+        if booking.status not in [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED]:
             raise ValidationError("Identity documents can only be updated before check-in.")
         serializer = GuestIdentityDocumentUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -6412,7 +6422,7 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         validate_assignment_preferences(booking_room, room)
         if booking_room.assignments.filter(released_at__isnull=True).count() >= booking_room.quantity:
             raise ValidationError("All requested rooms have already been assigned.")
-        overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
+        overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
         overlap = RoomAssignment.objects.filter(
             physical_room=room,
             released_at__isnull=True,
