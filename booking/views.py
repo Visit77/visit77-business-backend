@@ -1,3 +1,4 @@
+from booking.floor_ordering import floor_sort_key
 from booking.room_beds import snapshot_bed_type
 from booking.room_views import snapshot_room_views
 from django.shortcuts import get_object_or_404
@@ -3341,7 +3342,8 @@ class RoomBoardView(APIView):
             rooms = rooms.filter(core_floor_id=data["floor_id"])
         elif data.get("floor"):
             rooms = rooms.filter(floor=data["floor"])
-        rooms = list(rooms.order_by("building", "floor", "room_number", "id"))
+        rooms = list(rooms.order_by("building", "room_number", "id"))
+        rooms.sort(key=lambda room: ((room.building or ''), floor_sort_key(room.floor), room.room_number, room.id))
         room_ids = [room.id for room in rooms]
         latest_status_events = {}
         for event in PhysicalRoomActionHistory.objects.filter(
