@@ -1,0 +1,250 @@
+from datetime import datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+import uuid
+from django.db import transaction
+from django.conf import settings
+from django.db.models import Q, Sum
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+from booking.models import (Booking, BookingRoom, Hotel, HourlyPackage, HourlyRate, HourlyStay,
+    HourlyReservation, HourlyPackageRoomType, PhysicalRoom, PhysicalRoomBlock, RoomAssignment, Invoice)
+
+LIVE = ['pending_payment', 'waiting_payment', 'confirmed', 'checked_in']
+
+
+def live_stays():
+    return HourlyStay.objects.filter(
+        Q(booking__status__in=['confirmed', 'checked_in', 'checked_out']) |
+        Q(booking__status__in=Booking.PAYMENT_PENDING_STATUSES, booking__hold_expires_at__gt=timezone.now())
+    )
+
+
+def overnight_interval(hotel, check_in, check_out):
+    tz = ZoneInfo(hotel.timezone)
+    return (datetime.combine(check_in, hotel.check_in_time, tzinfo=tz),
+            datetime.combine(check_out, hotel.check_out_time, tzinfo=tz))
+
+
+def overlapping_hourly_room_ids(hotel, start, end):
+    return HourlyReservation.objects.filter(
+        stay__in=live_stays().filter(start_at__lt=end).filter(Q(blocked_until__gt=start) | Q(booking__status='checked_in', end_at__lt=timezone.now())),
+        physical_room__hotel=hotel,
+    ).values_list('physical_room_id', flat=True)
+
+
+def overnight_hourly_room_ids(hotel, check_in, check_out):
+    start, end = overnight_interval(hotel, check_in, check_out)
+    return overlapping_hourly_room_ids(hotel, start, end)
+
+
+def assert_overnight_room_free(room, booking):
+    if room.pk in overnight_hourly_room_ids(room.hotel, booking.check_in, booking.check_out):
+        raise ValidationError('This physical room has an overlapping hourly stay or cleaning buffer.')
+
+
+def available_rooms(room_type, start, end, *, lock=False, exclude_stay=None):
+    hotel = room_type.hotel
+    rooms = PhysicalRoom.objects.filter(hotel=hotel, room_type=room_type, is_active=True,
+        hourly_config__is_active=True).exclude(status__in=['out_of_service', 'cleaning', 'occupied']).order_by('id')
+    if lock:
+        rooms = rooms.select_for_update()
+    # Acquire room locks before reading conflicts, so concurrent assignments cannot slip in.
+    rooms = list(rooms)
+    overlaps = live_stays().filter(start_at__lt=end).filter(Q(blocked_until__gt=start) | Q(booking__status='checked_in', end_at__lt=timezone.now()))
+    if exclude_stay is not None:
+        overlaps = overlaps.exclude(pk=exclude_stay.pk)
+    blocked = set(HourlyReservation.objects.filter(stay__in=overlaps, physical_room__hotel=hotel).values_list('physical_room_id', flat=True))
+    blocked.update(PhysicalRoomBlock.objects.filter(physical_room__room_type=room_type, is_active=True,
+        start_date__lte=end.astimezone(ZoneInfo(hotel.timezone)).date(),
+        end_date__gte=start.astimezone(ZoneInfo(hotel.timezone)).date()).values_list('physical_room_id', flat=True))
+    from booking.models import HourlyClosure
+    blocked.update(HourlyClosure.objects.filter(physical_room__room_type=room_type, is_active=True,
+        start_at__lt=end).filter(Q(end_at__isnull=True) | Q(end_at__gt=start)).values_list('physical_room_id', flat=True))
+    # Existing OTA/PMS reservations use hotel-local check-in/check-out times.
+    unassigned = 0
+    for br in BookingRoom.objects.filter(room_type=room_type, booking__status__in=LIVE, booking__inventory_mode='physical_room',
+            booking__hotel_ota_inventory_released=False).select_related('booking').prefetch_related('assignments'):
+        booking = br.booking
+        if booking.status in Booking.PAYMENT_PENDING_STATUSES and booking.hold_expires_at and booking.hold_expires_at <= timezone.now():
+            continue
+        a, b = overnight_interval(hotel, booking.check_in, booking.check_out)
+        if a < end and start < b:
+            assignments = [x.physical_room_id for x in br.assignments.all() if x.released_at is None]
+            blocked.update(assignments)
+            unassigned += max(br.quantity - len(assignments), 0)
+    result = [r for r in rooms if r.pk not in blocked]
+    # Preserve room capacity for overnight bookings awaiting physical assignment.
+    return result, unassigned
+
+
+def quote(data, *, lock=False):
+    try:
+        package = HourlyPackage.objects.select_related('hotel').get(pk=data['package_id'], hotel_id=data['hotel_id'],
+            is_active=True, hotel__is_active=True)
+        room_type = package.room_type_links.select_related('room_type__hotel').get(room_type_id=data['room_type_id']).room_type
+    except (HourlyPackage.DoesNotExist, HourlyPackageRoomType.DoesNotExist):
+        raise ValidationError('Selected hourly package or room type is unavailable.')
+    if not room_type.core_active:
+        raise ValidationError('Room type is inactive.')
+    if package.hotel.inventory_mode != Hotel.InventoryMode.PHYSICAL_ROOM:
+        raise ValidationError('Hourly stays require physical-room inventory mode.')
+    kind = data['rate_type']
+    rates = package.rates.filter(kind=kind)
+    if kind == 'hourly':
+        if not data.get('hourly_rate_id') or not data.get('duration_hours'):
+            raise ValidationError('hourly_rate_id and duration_hours are required for hourly stays.')
+        rates = rates.filter(pk=data['hourly_rate_id'])
+    rate = rates.first()
+    if not rate:
+        raise ValidationError('Selected rate is unavailable.')
+    start = data['start_at'].astimezone(ZoneInfo(package.hotel.timezone))
+    if start < timezone.now() or start.second or start.microsecond:
+        raise ValidationError('start_at must be a future datetime with minute precision.')
+    if kind == 'hourly':
+        duration = data['duration_hours']
+        price = next((Decimal(str(x['price'])) for x in rate.prices if x['hours'] == duration), None)
+        if price is None:
+            raise ValidationError('This duration is not offered.')
+        end = start + timedelta(hours=duration)
+        if not rate.available_24_hours:
+            window_start = datetime.combine(start.date(), rate.start_time, tzinfo=start.tzinfo)
+            if rate.end_time <= rate.start_time and start.time().replace(tzinfo=None) < rate.end_time:
+                window_start -= timedelta(days=1)
+            window_end = datetime.combine(window_start.date(), rate.end_time, tzinfo=start.tzinfo)
+            if window_end <= window_start:
+                window_end += timedelta(days=1)
+            if start < window_start or end > window_end:
+                raise ValidationError('The complete stay must fit inside the selected hourly window.')
+    else:
+        if start.time().replace(tzinfo=None) != rate.start_time:
+            raise ValidationError(f'{kind} stay starts at {rate.start_time:%H:%M}.')
+        end = datetime.combine(start.date(), rate.end_time, tzinfo=start.tzinfo)
+        if end <= start:
+            end += timedelta(days=1)
+        price = rate.price
+    blocked_until = end + timedelta(minutes=package.cleaning_minutes)
+    rooms, unassigned = available_rooms(room_type, start, blocked_until, lock=lock)
+    capacity = max(len(rooms) - unassigned, 0)
+    requested = data.get('physical_room_ids')
+    if requested and (len(set(requested)) != data['quantity'] or not set(requested).issubset({r.pk for r in rooms})):
+        raise ValidationError('physical_room_ids must be unique, available, and match quantity.')
+    if data['quantity'] > capacity:
+        raise ValidationError({'quantity': f'Only {capacity} rooms are available for this interval.'})
+    selected = [r for r in rooms if not requested or r.pk in requested][:data['quantity']]
+    payload = {'hotel_id': package.hotel_id, 'package_id': package.pk, 'room_type_id': room_type.pk,
+        'rate_type': kind, 'hourly_rate_id': rate.pk if kind == 'hourly' else None,
+        'start_at': start.isoformat(), 'end_at': end.isoformat(), 'blocked_until': blocked_until.isoformat(),
+        'duration_hours': (end - start).total_seconds() / 3600, 'quantity': data['quantity'],
+        'available_room_count': capacity, 'cleaning_minutes': package.cleaning_minutes, 'currency': package.currency, 'unit_price': price,
+        'room_total': price * data['quantity'], 'tax_total': Decimal('0'),
+        'grand_total': price * data['quantity'], 'breakfast_included': rate.breakfast_included}
+    return payload, package, rate, room_type, selected
+
+
+@transaction.atomic
+def create_stay(data, idempotency_key=None):
+    from django.shortcuts import get_object_or_404
+    hotel = get_object_or_404(Hotel.objects.select_for_update(), pk=data['hotel_id'], is_active=True)
+    if idempotency_key:
+        existing = HourlyStay.objects.filter(booking__hotel=hotel, booking__idempotency_key=idempotency_key).first()
+        if existing:
+            return existing, False
+    payload, package, rate, room_type, rooms = quote(data, lock=True)
+    start, end = data['start_at'], datetime.fromisoformat(payload['end_at'])
+    local_start = start.astimezone(ZoneInfo(hotel.timezone)).date()
+    local_end = end.astimezone(ZoneInfo(hotel.timezone)).date()
+    booking = Booking.objects.create(hotel=hotel, source='hourly', inventory_mode='physical_room',
+        reference='HR-' + uuid.uuid4().hex[:20], check_in=local_start,
+        check_out=max(local_end, local_start + timedelta(days=1)), currency=package.currency,
+        contact_name=data['contact_name'], contact_phone=data['contact_phone'], contact_email=data.get('contact_email', ''),
+        special_request=data.get('special_request', ''), room_total=payload['room_total'], grand_total=payload['grand_total'],
+        hold_expires_at=min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES), start), idempotency_key=idempotency_key)
+    snapshot = {k: str(v) if isinstance(v, Decimal) else v for k, v in payload.items()}
+    stay = HourlyStay.objects.create(booking=booking, package=package, rate=rate, room_type=room_type,
+        start_at=start, end_at=end, blocked_until=datetime.fromisoformat(payload['blocked_until']),
+        quantity=data['quantity'], rate_snapshot=snapshot)
+    HourlyReservation.objects.bulk_create([HourlyReservation(stay=stay, physical_room=r) for r in rooms])
+    from booking.services import create_invoice
+    create_invoice(booking, Invoice.Type.ROOM_BOOKING, [{'description': f'{package.name} / {kind_label(rate.kind)} / {room_type.name}',
+        'quantity': data['quantity'], 'unit_price': payload['unit_price'], 'metadata': {'line_type': 'hourly_room'}}],
+        charge_scope=Invoice.ChargeScope.PMS, note='Hourly stay')
+    notify(booking, 'new_booking')
+    return stay, True
+
+
+def kind_label(kind):
+    return {'day': 'Day stay', 'night': 'Night stay', 'hourly': 'Hourly'}.get(kind, kind)
+
+
+def stay_payload(stay, *, public=False):
+    b = stay.booking
+    if b.status in Booking.PAYMENT_PENDING_STATUSES and b.hold_expires_at and b.hold_expires_at <= timezone.now():
+        expire_hourly_booking(b)
+        b.refresh_from_db()
+    data = {'id': str(b.pk), 'booking_code': b.booking_code, 'public_token': str(b.public_token),
+        'hotel_id': b.hotel_id, 'package_id': stay.package_id, 'room_type_id': stay.room_type_id,
+        'room_type_name': stay.room_type.name, 'rate_type': stay.rate_snapshot['rate_type'],
+        'start_at': stay.start_at, 'end_at': stay.end_at, 'blocked_until': stay.blocked_until,
+        'quantity': stay.quantity, 'status': b.status, 'hold_expires_at': b.hold_expires_at,
+        'currency': b.currency, 'room_total': b.room_total, 'grand_total': b.grand_total,
+        'amount_paid': b.amount_paid, 'contact_name': b.contact_name, 'contact_phone': b.contact_phone,
+        'contact_email': b.contact_email, 'breakfast_included': stay.rate_snapshot['breakfast_included'],
+        'created_at': b.created_at}
+    if not public:
+        data['rooms'] = [{'id': r.physical_room_id, 'room_number': r.physical_room.room_number}
+            for r in stay.reservations.select_related('physical_room')]
+    return data
+
+
+def assert_overnight_capacity(room_type, check_in, check_out, quantity, source, exclude_booking_id=None):
+    """Protect unassigned OTA/PMS holds as well as explicitly assigned rooms."""
+    blocked_ids = set(overnight_hourly_room_ids(room_type.hotel, check_in, check_out))
+    if not blocked_ids:
+        return
+    rooms = room_type.physical_rooms.filter(is_active=True).exclude(status__in=['cleaning', 'out_of_service'])
+    if source == 'ota':
+        rooms = rooms.filter(ota_enabled=True, ota_sale_open=True)
+    if not rooms.filter(pk__in=blocked_ids).exists():
+        return
+    capacity = rooms.exclude(pk__in=blocked_ids).count()
+    existing = BookingRoom.objects.filter(room_type=room_type, booking__status__in=LIVE,
+        booking__inventory_mode='physical_room', booking__hotel_ota_inventory_released=False,
+        booking__check_in__lt=check_out, booking__check_out__gt=check_in)
+    if exclude_booking_id:
+        existing = existing.exclude(booking_id=exclude_booking_id)
+    existing = existing.aggregate(n=Sum('quantity'))['n'] or 0
+    if quantity + existing > capacity:
+        raise ValidationError({'rooms': 'Physical room capacity is committed to overlapping hourly/overnight stays.'})
+
+
+@transaction.atomic
+def restore_hourly_hold(booking):
+    """Verified late payments may reserve again, but cannot displace another stay."""
+    Hotel.objects.select_for_update().get(pk=booking.hotel_id)
+    stay = booking.hourly_stay
+    if stay.start_at <= timezone.now():
+        raise ValidationError('Hourly stay start has passed; payment requires manual reconciliation.')
+    rooms, unassigned = available_rooms(stay.room_type, stay.start_at, stay.blocked_until, lock=True, exclude_stay=stay)
+    if len(rooms) - unassigned < stay.quantity:
+        raise ValidationError('Hourly rooms are no longer available; payment requires manual reconciliation.')
+    stay.reservations.all().delete()
+    HourlyReservation.objects.bulk_create([HourlyReservation(stay=stay, physical_room=r) for r in rooms[:stay.quantity]])
+    booking.status = Booking.Status.WAITING_PAYMENT
+    booking.hold_expires_at = min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES), stay.start_at)
+    booking.save(update_fields=['status', 'hold_expires_at', 'updated_at'])
+
+
+def notify(booking, event):
+    from booking.models import HourlyNotification
+    if booking.source == 'hourly':
+        HourlyNotification.objects.create(booking=booking, event=event)
+
+
+@transaction.atomic
+def expire_hourly_booking(booking):
+    booking = Booking.objects.select_for_update().get(pk=booking.pk)
+    if booking.status in Booking.PAYMENT_PENDING_STATUSES and booking.hold_expires_at and booking.hold_expires_at <= timezone.now():
+        booking.status = Booking.Status.EXPIRED
+        booking.save(update_fields=['status', 'updated_at'])
+        notify(booking, 'expired')

@@ -1774,12 +1774,16 @@ class CorePaymentSuccessView(APIView):
             )
 
         if reconcile:
-            if booking.source != Booking.Source.OTA or data["currency"] != booking.currency:
+            if booking.source not in [Booking.Source.OTA, Booking.Source.HOURLY] or data["currency"] != booking.currency:
                 raise ValidationError("Verified payment does not match the OTA booking currency.")
             if booking.status == Booking.Status.EXPIRED or (
                 booking.hold_expires_at and booking.hold_expires_at <= timezone.now()
             ):
-                restore_booking_hold_for_payment(booking)
+                if booking.source == Booking.Source.HOURLY:
+                    from booking.hourly_services import restore_hourly_hold
+                    restore_hourly_hold(booking)
+                else:
+                    restore_booking_hold_for_payment(booking)
 
         payment_payload = data["payment"] or {}
 
@@ -1806,7 +1810,7 @@ class CorePaymentSuccessView(APIView):
         # Also send booking CONFIRMATION only if payment logic has
         # actually moved the booking to CONFIRMED.
         #
-        if booking.status == Booking.Status.CONFIRMED:
+        if booking.status == Booking.Status.CONFIRMED and booking.source != Booking.Source.HOURLY:
             booking_id = str(booking.id)
             transaction.on_commit(
                 lambda: queue_booking_confirmation_notifications(booking_id)

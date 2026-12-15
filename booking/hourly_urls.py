@@ -1,0 +1,36 @@
+from django.urls import path
+from booking import hourly_views as v
+
+urlpatterns = [
+    path('admin/hourly/packages/', v.PackagesView.as_view()),
+    path('admin/hourly/packages/<int:pk>/', v.PackagesView.as_view()),
+    path('admin/hourly/packages/<int:pk>/room-types/', v.PackageRoomTypesView.as_view()),
+    path('admin/hourly/room-selection/', v.RoomsView.as_view(), name='hourly-room-selection'),
+    path('admin/hourly/rooms/', v.RoomsView.as_view()),
+    path('admin/hourly/rooms/<int:pk>/', v.RoomsView.as_view()),
+    path('admin/hourly/rooms/<int:pk>/ready/', v.RoomReadyView.as_view()),
+    path('admin/hourly/closures/', v.ClosuresView.as_view()),
+    path('admin/hourly/closures/<int:pk>/', v.ClosuresView.as_view()),
+    path('admin/hourly/availability/', v.AdminEstimateView.as_view()),
+    path('admin/hourly/estimate/', v.AdminEstimateView.as_view()),
+    path('admin/hourly/bookings/', v.BookingsView.as_view()),
+    path('admin/hourly/bookings/<uuid:pk>/', v.BookingsView.as_view()),
+    path('admin/hourly/guests/', v.BookingsView.as_view()),
+    path('admin/hourly/room-board/', v.BookingsView.as_view()),
+    path('admin/hourly/payments/core-success/', v.CorePaymentView.as_view()),
+    path('admin/hourly/notifications/', v.NotificationsView.as_view()),
+    path('admin/hourly/notifications/<int:pk>/', v.NotificationsView.as_view()),
+    path('admin/hourly/revenue/', v.RevenueView.as_view()),
+    path('public/hourly/hotels/<int:hotel_id>/packages/', v.PublicPackagesView.as_view()),
+    path('public/hourly/availability/', v.PublicEstimateView.as_view()),
+    path('public/hourly/estimate/', v.PublicEstimateView.as_view()),
+    path('public/hourly/bookings/', v.PublicBookingsView.as_view()),
+    path('public/hourly/bookings/<uuid:public_token>/', v.PublicBookingsView.as_view()),
+    path('public/hourly/bookings/<uuid:public_token>/aya-payment/', v.PublicPaymentView.as_view()),
+    path('public/hourly/bookings/<uuid:public_token>/cancel/', v.PublicCancelView.as_view()),
+]
+for endpoint, kind in [('day-rate', 'day'), ('night-rate', 'night'), ('hourly-rates', 'hourly')]:
+    urlpatterns += [path(f'admin/hourly/packages/<int:pk>/{endpoint}/', v.RatesView.as_view(), {'kind': kind})]
+urlpatterns += [path('admin/hourly/packages/<int:pk>/hourly-rates/<int:rate_id>/', v.RatesView.as_view(), {'kind': 'hourly'})]
+for op in ['check-in', 'check-out', 'cancel', 'payments']:
+    urlpatterns += [path(f'admin/hourly/bookings/<uuid:pk>/{op}/', v.BookingActionView.as_view(), {'operation': op})]

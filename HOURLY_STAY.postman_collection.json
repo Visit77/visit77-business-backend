@@ -1,0 +1,3663 @@
+{
+  "info": {
+    "_postman_id": "74c38f38-243b-47ff-82af-91df0dfad0fb",
+    "name": "Visit77 Hourly Stay API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Hourly stay configuration, physical rooms, closures, estimates, bookings, checkout and revenue. Every request has a saved response example. Use example menus for alternate 24-hour mode. Set collection variables and a future local start_at before sending. All body requests use JSON. Run selected requests in business-flow order; deleting/deactivating configuration or running both rate modes is intentionally mutually exclusive."
+  },
+  "variable": [
+    {
+      "key": "booking_base_url",
+      "value": "http://localhost:8001",
+      "type": "string"
+    },
+    {
+      "key": "booking_admin_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "core_business_id",
+      "value": "7529",
+      "type": "string"
+    },
+    {
+      "key": "hotel_id",
+      "value": "5",
+      "type": "string"
+    },
+    {
+      "key": "room_type_id",
+      "value": "2292",
+      "type": "string"
+    },
+    {
+      "key": "physical_room_id",
+      "value": "101",
+      "type": "string"
+    },
+    {
+      "key": "hourly_package_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "hourly_rate_id",
+      "value": "3",
+      "type": "string"
+    },
+    {
+      "key": "hourly_closure_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "hourly_booking_id",
+      "value": "984541bd-b67d-45ab-a28e-86f7aaef0011",
+      "type": "string"
+    },
+    {
+      "key": "hourly_public_token",
+      "value": "3c281bd8-6396-46ee-bb2c-ab176d202402",
+      "type": "string"
+    },
+    {
+      "key": "hourly_notification_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "stay_date",
+      "value": "2026-12-18",
+      "type": "string"
+    },
+    {
+      "key": "start_at",
+      "value": "2026-12-18T09:00:00+06:30",
+      "type": "string"
+    },
+    {
+      "key": "closure_start_at",
+      "value": "2026-12-18T13:00:00+06:30",
+      "type": "string"
+    },
+    {
+      "key": "closure_end_at",
+      "value": "2026-12-18T17:00:00+06:30",
+      "type": "string"
+    },
+    {
+      "key": "hourly_idempotency_key",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.collectionVariables.get(\"hourly_idempotency_key\")) {",
+          "  pm.collectionVariables.set(\"hourly_idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\"));",
+          "}",
+          "pm.variables.set(\"start_at_query\", encodeURIComponent(pm.collectionVariables.get(\"start_at\")));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Packages",
+      "description": "Create a package, attach room types, then configure rates. IDs in this collection are Booking IDs; core_business_id is the Core business ID.",
+      "item": [
+        {
+          "name": "Create package",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"currency\": \"MMK\",\n  \"cleaning_minutes\": 30,\n  \"is_active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"currency\": \"MMK\",\n  \"cleaning_minutes\": 30,\n  \"is_active\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [],\n    \"rates\": [],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set(\"hourly_package_id\", d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List packages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/?limit=20&offset=1",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/?limit=20&offset=1",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Time-Slot Package A\",\n      \"currency\": \"MMK\",\n      \"is_active\": true,\n      \"cleaning_minutes\": 30,\n      \"room_types\": [\n        {\n          \"id\": 2292,\n          \"name\": \"Standard Double Room\"\n        }\n      ],\n      \"rates\": [\n        {\n          \"id\": 3,\n          \"package_id\": 1,\n          \"kind\": \"hourly\",\n          \"available_24_hours\": false,\n          \"start_time\": \"08:00:00\",\n          \"end_time\": \"17:00:00\",\n          \"currency\": \"MMK\",\n          \"price\": null,\n          \"breakfast_included\": false,\n          \"prices\": [\n            {\n              \"hours\": 1,\n              \"price\": 10000\n            },\n            {\n              \"hours\": 2,\n              \"price\": 15000\n            },\n            {\n              \"hours\": 3,\n              \"price\": 20000\n            },\n            {\n              \"hours\": 4,\n              \"price\": 30000\n            },\n            {\n              \"hours\": 5,\n              \"price\": 35000\n            },\n            {\n              \"hours\": 6,\n              \"price\": 40000\n            }\n          ]\n        }\n      ],\n      \"created_at\": \"2026-12-18T08:00:00+06:30\",\n      \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Package detail with all rates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update package",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"cleaning_minutes\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"cleaning_minutes\": 30\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Replace package room types",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/room-types/",
+            "description": "Replaces the selection. One room type can belong to only one package. Remove enabled hourly rooms before detaching a room type.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_type_ids\": [\n    {{room_type_id}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/room-types/",
+                "description": "Replaces the selection. One room type can belong to only one package. Remove enabled hourly rooms before detaching a room type.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"room_type_ids\": [\n    {{room_type_id}}\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 2292,\n      \"name\": \"Standard Double Room\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "List package room types",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/room-types/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/room-types/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 2292,\n      \"name\": \"Standard Double Room\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Deactivate package",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+            "description": "Existing bookings keep their price/time snapshot. Set is_active=true again to continue the public examples.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+                "description": "Existing bookings keep their price/time snapshot. Set is_active=true again to continue the public examples.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"is_active\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": false,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete unused package",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+            "description": "Only succeeds if unused by bookings and no hourly rooms remain. Used packages must be deactivated."
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
+                "description": "Only succeeds if unused by bookings and no hourly rooms remain. Used packages must be deactivated."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"deleted\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Day and night rates",
+      "description": "One day rate and one night rate per package. Day/night windows cannot overlap. Hourly windows are independent alternatives and may overlap day/night rates.",
+      "item": [
+        {
+          "name": "Create day rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"price\": 50000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"price\": 50000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 1,\n    \"package_id\": 1,\n    \"kind\": \"day\",\n    \"available_24_hours\": false,\n    \"start_time\": \"08:00:00\",\n    \"end_time\": \"17:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": 50000,\n    \"breakfast_included\": false,\n    \"prices\": []\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get day rate",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"package_id\": 1,\n    \"kind\": \"day\",\n    \"available_24_hours\": false,\n    \"start_time\": \"08:00:00\",\n    \"end_time\": \"17:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": 50000,\n    \"breakfast_included\": false,\n    \"prices\": []\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update day rate",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 55000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"price\": 55000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"package_id\": 1,\n    \"kind\": \"day\",\n    \"available_24_hours\": false,\n    \"start_time\": \"08:00:00\",\n    \"end_time\": \"17:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": 55000,\n    \"breakfast_included\": false,\n    \"prices\": []\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete unused day rate",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/day-rate/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"deleted\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create night rate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start_time\": \"19:00\",\n  \"end_time\": \"07:00\",\n  \"price\": 60000,\n  \"breakfast_included\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start_time\": \"19:00\",\n  \"end_time\": \"07:00\",\n  \"price\": 60000,\n  \"breakfast_included\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 2,\n    \"package_id\": 1,\n    \"kind\": \"night\",\n    \"available_24_hours\": false,\n    \"start_time\": \"19:00:00\",\n    \"end_time\": \"07:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": 60000,\n    \"breakfast_included\": true,\n    \"prices\": []\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get night rate",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 2,\n    \"package_id\": 1,\n    \"kind\": \"night\",\n    \"available_24_hours\": false,\n    \"start_time\": \"19:00:00\",\n    \"end_time\": \"07:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": 60000,\n    \"breakfast_included\": true,\n    \"prices\": []\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update night rate",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 65000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"price\": 65000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 2,\n    \"package_id\": 1,\n    \"kind\": \"night\",\n    \"available_24_hours\": false,\n    \"start_time\": \"19:00:00\",\n    \"end_time\": \"07:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": 65000,\n    \"breakfast_included\": true,\n    \"prices\": []\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete unused night rate",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/night-rate/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"deleted\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Hourly rates - 1 to 6 hours",
+      "description": "prices[].price is the TOTAL for that duration. Omit durations you do not sell. Slots cannot overlap, including across midnight. Use the 24-hour example OR time windows, never both.",
+      "item": [
+        {
+          "name": "Create hourly window with six prices",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"available_24_hours\": false,\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"available_24_hours\": false,\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 3,\n    \"package_id\": 1,\n    \"kind\": \"hourly\",\n    \"available_24_hours\": false,\n    \"start_time\": \"08:00:00\",\n    \"end_time\": \"17:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": null,\n    \"breakfast_included\": false,\n    \"prices\": [\n      {\n        \"hours\": 1,\n        \"price\": 10000\n      },\n      {\n        \"hours\": 2,\n        \"price\": 15000\n      },\n      {\n        \"hours\": 3,\n        \"price\": 20000\n      },\n      {\n        \"hours\": 4,\n        \"price\": 30000\n      },\n      {\n        \"hours\": 5,\n        \"price\": 35000\n      },\n      {\n        \"hours\": 6,\n        \"price\": 40000\n      }\n    ]\n  },\n  \"error\": []\n}"
+            },
+            {
+              "name": "201 Alternate: available 24 hours",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 3,\n    \"package_id\": 1,\n    \"kind\": \"hourly\",\n    \"available_24_hours\": true,\n    \"start_time\": null,\n    \"end_time\": null,\n    \"currency\": \"MMK\",\n    \"price\": null,\n    \"breakfast_included\": false,\n    \"prices\": [\n      {\n        \"hours\": 1,\n        \"price\": 10000\n      },\n      {\n        \"hours\": 2,\n        \"price\": 15000\n      },\n      {\n        \"hours\": 3,\n        \"price\": 20000\n      },\n      {\n        \"hours\": 4,\n        \"price\": 30000\n      },\n      {\n        \"hours\": 5,\n        \"price\": 35000\n      },\n      {\n        \"hours\": 6,\n        \"price\": 40000\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set(\"hourly_rate_id\", d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List hourly windows",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 3,\n      \"package_id\": 1,\n      \"kind\": \"hourly\",\n      \"available_24_hours\": false,\n      \"start_time\": \"08:00:00\",\n      \"end_time\": \"17:00:00\",\n      \"currency\": \"MMK\",\n      \"price\": null,\n      \"breakfast_included\": false,\n      \"prices\": [\n        {\n          \"hours\": 1,\n          \"price\": 10000\n        },\n        {\n          \"hours\": 2,\n          \"price\": 15000\n        },\n        {\n          \"hours\": 3,\n          \"price\": 20000\n        },\n        {\n          \"hours\": 4,\n          \"price\": 30000\n        },\n        {\n          \"hours\": 5,\n          \"price\": 35000\n        },\n        {\n          \"hours\": 6,\n          \"price\": 40000\n        }\n      ]\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Hourly window detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 3,\n    \"package_id\": 1,\n    \"kind\": \"hourly\",\n    \"available_24_hours\": false,\n    \"start_time\": \"08:00:00\",\n    \"end_time\": \"17:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": null,\n    \"breakfast_included\": false,\n    \"prices\": [\n      {\n        \"hours\": 1,\n        \"price\": 10000\n      },\n      {\n        \"hours\": 2,\n        \"price\": 15000\n      },\n      {\n        \"hours\": 3,\n        \"price\": 20000\n      },\n      {\n        \"hours\": 4,\n        \"price\": 30000\n      },\n      {\n        \"hours\": 5,\n        \"price\": 35000\n      },\n      {\n        \"hours\": 6,\n        \"price\": 40000\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update only offered durations (3 to 6 hours)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prices\": [\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"prices\": [\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 3,\n    \"package_id\": 1,\n    \"kind\": \"hourly\",\n    \"available_24_hours\": false,\n    \"start_time\": \"08:00:00\",\n    \"end_time\": \"17:00:00\",\n    \"currency\": \"MMK\",\n    \"price\": null,\n    \"breakfast_included\": false,\n    \"prices\": [\n      {\n        \"hours\": 3,\n        \"price\": 20000\n      },\n      {\n        \"hours\": 4,\n        \"price\": 30000\n      },\n      {\n        \"hours\": 5,\n        \"price\": 35000\n      },\n      {\n        \"hours\": 6,\n        \"price\": 40000\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Switch to 24-hour availability",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+            "description": "First remove any other hourly windows; start_time and end_time must explicitly be null.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+                "description": "First remove any other hourly windows; start_time and end_time must explicitly be null.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 10,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 3,\n    \"package_id\": 1,\n    \"kind\": \"hourly\",\n    \"available_24_hours\": true,\n    \"start_time\": null,\n    \"end_time\": null,\n    \"currency\": \"MMK\",\n    \"price\": null,\n    \"breakfast_included\": false,\n    \"prices\": [\n      {\n        \"hours\": 1,\n        \"price\": 10000\n      },\n      {\n        \"hours\": 2,\n        \"price\": 15000\n      },\n      {\n        \"hours\": 3,\n        \"price\": 20000\n      },\n      {\n        \"hours\": 4,\n        \"price\": 30000\n      },\n      {\n        \"hours\": 5,\n        \"price\": 35000\n      },\n      {\n        \"hours\": 6,\n        \"price\": 40000\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete unused hourly window",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/hourly-rates/{{hourly_rate_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"deleted\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Physical rooms and closures",
+      "description": "Physical-room mode is required. Enabling hourly does not change OTA flags. All overlaps include the package cleaning buffer. Closing hourly sales does not close OTA/PMS sales.",
+      "item": [
+        {
+          "name": "Select existing physical rooms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/room-selection/?room_type_id={{room_type_id}}",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-selection/?room_type_id={{room_type_id}}",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_closed\": false\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Enable hourly rooms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"physical_room_ids\": [\n      101\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Enabled hourly rooms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_closed\": false\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Hourly room detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"room_number\": \"S101\",\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"floor\": \"G\",\n    \"building\": \"Main\",\n    \"status\": \"vacant\",\n    \"hourly_enabled\": true,\n    \"is_closed\": false\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Remove hourly room",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+            "description": "Rejected while the room has an active hourly booking or cleaning buffer."
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+                "description": "Rejected while the room has an active hourly booking or cleaning buffer."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"removed\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Close selected period",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+            "description": "Use Booking physical room ID. Existing booking/buffer conflicts return 400 with conflicting booking IDs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room\": {{physical_room_id}},\n  \"start_at\": \"{{closure_start_at}}\",\n  \"end_at\": \"{{closure_end_at}}\",\n  \"note\": \"Hourly sales closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+                "description": "Use Booking physical room ID. Existing booking/buffer conflicts return 400 with conflicting booking IDs.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room\": {{physical_room_id}},\n  \"start_at\": \"{{closure_start_at}}\",\n  \"end_at\": \"{{closure_end_at}}\",\n  \"note\": \"Hourly sales closed\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 6,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 1,\n    \"physical_room\": 101,\n    \"start_at\": \"2026-12-18T13:00:00+06:30\",\n    \"end_at\": \"2026-12-18T17:00:00+06:30\",\n    \"note\": \"Hourly sales closed\",\n    \"is_active\": true\n  },\n  \"error\": []\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set(\"hourly_closure_id\", d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Close now until reopened",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+            "description": "Omit start_at to close now. end_at=null means indefinite.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room\": {{physical_room_id}},\n  \"end_at\": null,\n  \"note\": \"Temporarily closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+                "description": "Omit start_at to close now. end_at=null means indefinite.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room\": {{physical_room_id}},\n  \"end_at\": null,\n  \"note\": \"Temporarily closed\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 6,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 1,\n    \"physical_room\": 101,\n    \"start_at\": \"2026-12-18T13:00:00+06:30\",\n    \"end_at\": null,\n    \"note\": \"Hourly sales closed\",\n    \"is_active\": true\n  },\n  \"error\": []\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set(\"hourly_closure_id\", d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List closures",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-18T13:00:00+06:30\",\n      \"end_at\": \"2026-12-18T17:00:00+06:30\",\n      \"note\": \"Hourly sales closed\",\n      \"is_active\": true\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Closure detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/{{hourly_closure_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/{{hourly_closure_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 6,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"physical_room\": 101,\n    \"start_at\": \"2026-12-18T13:00:00+06:30\",\n    \"end_at\": \"2026-12-18T17:00:00+06:30\",\n    \"note\": \"Hourly sales closed\",\n    \"is_active\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update closure",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/{{hourly_closure_id}}/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"end_at\": \"{{closure_end_at}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/{{hourly_closure_id}}/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"end_at\": \"{{closure_end_at}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 6,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"physical_room\": 101,\n    \"start_at\": \"2026-12-18T13:00:00+06:30\",\n    \"end_at\": \"2026-12-18T17:00:00+06:30\",\n    \"note\": \"Hourly sales closed\",\n    \"is_active\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Reopen hourly sales",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/{{hourly_closure_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/{{hourly_closure_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"reopened\": true\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Mark cleaned room ready",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/ready/",
+            "description": "Room must currently be cleaning. This does not shorten an already reserved cleaning buffer.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/ready/",
+                "description": "Room must currently be cleaning. This does not shorten an already reserved cleaning buffer.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"status\": \"vacant\"\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Admin booking lifecycle",
+      "description": "Setup package, room types, rate and rooms first. Admin hotel is always taken from X-Booking-Business-ID; supplied hotel_id cannot cross the tenant boundary. Use a fresh future start_at. Check-in is accepted only inside the stay period.",
+      "item": [
+        {
+          "name": "Estimate hourly stay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/estimate/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/estimate/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 18,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"rate_type\": \"hourly\",\n    \"hourly_rate_id\": 3,\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"duration_hours\": 3.0,\n    \"quantity\": 1,\n    \"available_room_count\": 2,\n    \"cleaning_minutes\": 30,\n    \"currency\": \"MMK\",\n    \"unit_price\": 20000.0,\n    \"room_total\": 20000.0,\n    \"tax_total\": 0.0,\n    \"grand_total\": 20000.0,\n    \"breakfast_included\": false\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Availability by timestamp",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/availability/?package_id={{hourly_package_id}}&room_type_id={{room_type_id}}&rate_type=hourly&hourly_rate_id={{hourly_rate_id}}&start_at={{start_at_query}}&duration_hours=3&quantity=1",
+            "description": "Percent-encode + in timezone offsets as %2B if entering the URL manually. Postman auto-encoding should remain enabled."
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/availability/?package_id={{hourly_package_id}}&room_type_id={{room_type_id}}&rate_type=hourly&hourly_rate_id={{hourly_rate_id}}&start_at={{start_at_query}}&duration_hours=3&quantity=1",
+                "description": "Percent-encode + in timezone offsets as %2B if entering the URL manually. Postman auto-encoding should remain enabled."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 18,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"rate_type\": \"hourly\",\n    \"hourly_rate_id\": 3,\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"duration_hours\": 3.0,\n    \"quantity\": 1,\n    \"available_room_count\": 2,\n    \"cleaning_minutes\": 30,\n    \"currency\": \"MMK\",\n    \"unit_price\": 20000.0,\n    \"room_total\": 20000.0,\n    \"tax_total\": 0.0,\n    \"grand_total\": 20000.0,\n    \"breakfast_included\": false\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create booking and hold physical room",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{hourly_idempotency_key}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1,\n  \"contact_name\": \"Kyaw Kyaw\",\n  \"contact_phone\": \"09123456789\",\n  \"contact_email\": \"guest@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{hourly_idempotency_key}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1,\n  \"contact_name\": \"Kyaw Kyaw\",\n  \"contact_phone\": \"09123456789\",\n  \"contact_email\": \"guest@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 24,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"pending_payment\",\n    \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 0.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\",\n    \"rooms\": [\n      {\n        \"id\": 101,\n        \"room_number\": \"S101\"\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set(\"hourly_booking_id\", d.id);",
+                  "  pm.collectionVariables.set(\"hourly_public_token\", d.public_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List bookings with search and date filters",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/?search=123456&date_from={{stay_date}}&date_to={{stay_date}}&limit=20&offset=1",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/?search=123456&date_from={{stay_date}}&date_to={{stay_date}}&limit=20&offset=1",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"booking_code\": \"V77-HTL-26-123456\",\n      \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n      \"hotel_id\": 5,\n      \"package_id\": 1,\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"rate_type\": \"hourly\",\n      \"start_at\": \"2026-12-18T09:00:00+06:30\",\n      \"end_at\": \"2026-12-18T12:00:00+06:30\",\n      \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n      \"quantity\": 1,\n      \"status\": \"pending_payment\",\n      \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n      \"currency\": \"MMK\",\n      \"room_total\": 20000.0,\n      \"grand_total\": 20000.0,\n      \"amount_paid\": 0.0,\n      \"contact_name\": \"Kyaw Kyaw\",\n      \"contact_phone\": \"09123456789\",\n      \"contact_email\": \"guest@example.com\",\n      \"breakfast_included\": false,\n      \"created_at\": \"2026-12-18T08:30:00+06:30\",\n      \"rooms\": [\n        {\n          \"id\": 101,\n          \"room_number\": \"S101\"\n        }\n      ]\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Booking detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 24,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"pending_payment\",\n    \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 0.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\",\n    \"rooms\": [\n      {\n        \"id\": 101,\n        \"room_number\": \"S101\"\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Record cash or MMQR payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/payments/",
+            "description": "Providers: cash, mmqr, other. Positive accepted deposit confirms the stay; check-out requires the full balance paid. Do not submit this after paying through AYA.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 20000,\n  \"provider\": \"cash\",\n  \"provider_reference\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/payments/",
+                "description": "Providers: cash, mmqr, other. Positive accepted deposit confirms the stay; check-out requires the full balance paid. Do not submit this after paying through AYA.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": 20000,\n  \"provider\": \"cash\",\n  \"provider_reference\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 24,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"confirmed\",\n    \"hold_expires_at\": null,\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 20000.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\",\n    \"rooms\": [\n      {\n        \"id\": 101,\n        \"room_number\": \"S101\"\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Check in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/check-in/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/check-in/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 24,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"checked_in\",\n    \"hold_expires_at\": null,\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 20000.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\",\n    \"rooms\": [\n      {\n        \"id\": 101,\n        \"room_number\": \"S101\"\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Check out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/check-out/",
+            "description": "Requires manual check-in and full payment. With frozen cleaning_minutes=0, rooms immediately become vacant/available; no ready call is needed. With a positive buffer, rooms become cleaning until staff marks them ready and the buffer has elapsed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/check-out/",
+                "description": "Rooms become cleaning. The actual checkout time plus the frozen buffer controls release.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 24,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"checked_out\",\n    \"hold_expires_at\": null,\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 20000.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\",\n    \"rooms\": [\n      {\n        \"id\": 101,\n        \"room_number\": \"S101\"\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cancel booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/cancel/",
+            "description": "Releases inventory; no automatic money refund.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/bookings/{{hourly_booking_id}}/cancel/",
+                "description": "Releases inventory; no automatic money refund.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 24,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"canceled\",\n    \"hold_expires_at\": null,\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 0.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\",\n    \"rooms\": [\n      {\n        \"id\": 101,\n        \"room_number\": \"S101\"\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Guests list and search",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/guests/?search=Kyaw&limit=20&offset=1",
+            "description": "One contact/guest summary per hourly booking; same booking-card fields as booking list."
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/guests/?search=Kyaw&limit=20&offset=1",
+                "description": "One contact/guest summary per hourly booking; same booking-card fields as booking list."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"booking_code\": \"V77-HTL-26-123456\",\n      \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n      \"hotel_id\": 5,\n      \"package_id\": 1,\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"rate_type\": \"hourly\",\n      \"start_at\": \"2026-12-18T09:00:00+06:30\",\n      \"end_at\": \"2026-12-18T12:00:00+06:30\",\n      \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n      \"quantity\": 1,\n      \"status\": \"pending_payment\",\n      \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n      \"currency\": \"MMK\",\n      \"room_total\": 20000.0,\n      \"grand_total\": 20000.0,\n      \"amount_paid\": 0.0,\n      \"contact_name\": \"Kyaw Kyaw\",\n      \"contact_phone\": \"09123456789\",\n      \"contact_email\": \"guest@example.com\",\n      \"breakfast_included\": false,\n      \"created_at\": \"2026-12-18T08:30:00+06:30\",\n      \"rooms\": [\n        {\n          \"id\": 101,\n          \"room_number\": \"S101\"\n        }\n      ]\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Room board booking intervals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/room-board/?date_from={{stay_date}}&date_to={{stay_date}}",
+            "description": "Each item includes start_at, end_at, blocked_until and assigned room IDs/numbers for a timeline."
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-board/?date_from={{stay_date}}&date_to={{stay_date}}",
+                "description": "Each item includes start_at, end_at, blocked_until and assigned room IDs/numbers for a timeline."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"booking_code\": \"V77-HTL-26-123456\",\n      \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n      \"hotel_id\": 5,\n      \"package_id\": 1,\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"rate_type\": \"hourly\",\n      \"start_at\": \"2026-12-18T09:00:00+06:30\",\n      \"end_at\": \"2026-12-18T12:00:00+06:30\",\n      \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n      \"quantity\": 1,\n      \"status\": \"pending_payment\",\n      \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n      \"currency\": \"MMK\",\n      \"room_total\": 20000.0,\n      \"grand_total\": 20000.0,\n      \"amount_paid\": 0.0,\n      \"contact_name\": \"Kyaw Kyaw\",\n      \"contact_phone\": \"09123456789\",\n      \"contact_email\": \"guest@example.com\",\n      \"breakfast_included\": false,\n      \"created_at\": \"2026-12-18T08:30:00+06:30\",\n      \"rooms\": [\n        {\n          \"id\": 101,\n          \"room_number\": \"S101\"\n        }\n      ]\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Hourly revenue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/revenue/?date_from={{stay_date}}&date_to={{stay_date}}",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/revenue/?date_from={{stay_date}}&date_to={{stay_date}}",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"booking_count\": 1,\n    \"currencies\": [\n      {\n        \"currency\": \"MMK\",\n        \"collection\": 20000,\n        \"refunded\": 0,\n        \"net_collection\": 20000\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Notifications",
+      "description": "",
+      "item": [
+        {
+          "name": "List unread notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/?unread=true&limit=20&offset=1",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/?unread=true&limit=20&offset=1",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"booking_id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"booking_code\": \"V77-HTL-26-123456\",\n      \"event\": \"new_booking\",\n      \"contact_name\": \"Kyaw Kyaw\",\n      \"created_at\": \"2026-12-18T08:30:00+06:30\",\n      \"read_at\": null\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Notification detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/{{hourly_notification_id}}/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/{{hourly_notification_id}}/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"booking_id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"booking_code\": \"V77-HTL-26-123456\",\n      \"event\": \"new_booking\",\n      \"contact_name\": \"Kyaw Kyaw\",\n      \"created_at\": \"2026-12-18T08:30:00+06:30\",\n      \"read_at\": null\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Mark notification read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/{{hourly_notification_id}}/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/{{hourly_notification_id}}/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"updated_count\": 1\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Mark all read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/notifications/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"updated_count\": 2\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Public hourly checkout",
+      "description": "Public routes use Booking hotel IDs and do not require the admin key. Do not send physical_room_ids; the server allocates and holds actual rooms.",
+      "item": [
+        {
+          "name": "Public packages and rates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/hotels/{{hotel_id}}/packages/",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/hotels/{{hotel_id}}/packages/",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Time-Slot Package A\",\n      \"currency\": \"MMK\",\n      \"is_active\": true,\n      \"cleaning_minutes\": 30,\n      \"room_types\": [\n        {\n          \"id\": 2292,\n          \"name\": \"Standard Double Room\"\n        }\n      ],\n      \"rates\": [\n        {\n          \"id\": 3,\n          \"package_id\": 1,\n          \"kind\": \"hourly\",\n          \"available_24_hours\": false,\n          \"start_time\": \"08:00:00\",\n          \"end_time\": \"17:00:00\",\n          \"currency\": \"MMK\",\n          \"price\": null,\n          \"breakfast_included\": false,\n          \"prices\": [\n            {\n              \"hours\": 1,\n              \"price\": 10000\n            },\n            {\n              \"hours\": 2,\n              \"price\": 15000\n            },\n            {\n              \"hours\": 3,\n              \"price\": 20000\n            },\n            {\n              \"hours\": 4,\n              \"price\": 30000\n            },\n            {\n              \"hours\": 5,\n              \"price\": 35000\n            },\n            {\n              \"hours\": 6,\n              \"price\": 40000\n            }\n          ]\n        }\n      ],\n      \"created_at\": \"2026-12-18T08:00:00+06:30\",\n      \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Public estimate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/estimate/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/estimate/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 18,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"rate_type\": \"hourly\",\n    \"hourly_rate_id\": 3,\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"duration_hours\": 3.0,\n    \"quantity\": 1,\n    \"available_room_count\": 2,\n    \"cleaning_minutes\": 30,\n    \"currency\": \"MMK\",\n    \"unit_price\": 20000.0,\n    \"room_total\": 20000.0,\n    \"tax_total\": 0.0,\n    \"grand_total\": 20000.0,\n    \"breakfast_included\": false\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Public availability",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/availability/?hotel_id={{hotel_id}}&package_id={{hourly_package_id}}&room_type_id={{room_type_id}}&rate_type=hourly&hourly_rate_id={{hourly_rate_id}}&start_at={{start_at_query}}&duration_hours=3&quantity=1",
+            "description": ""
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/availability/?hotel_id={{hotel_id}}&package_id={{hourly_package_id}}&room_type_id={{room_type_id}}&rate_type=hourly&hourly_rate_id={{hourly_rate_id}}&start_at={{start_at_query}}&duration_hours=3&quantity=1",
+                "description": ""
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 18,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"rate_type\": \"hourly\",\n    \"hourly_rate_id\": 3,\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"duration_hours\": 3.0,\n    \"quantity\": 1,\n    \"available_room_count\": 2,\n    \"cleaning_minutes\": 30,\n    \"currency\": \"MMK\",\n    \"unit_price\": 20000.0,\n    \"room_total\": 20000.0,\n    \"tax_total\": 0.0,\n    \"grand_total\": 20000.0,\n    \"breakfast_included\": false\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create public booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{hourly_idempotency_key}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1,\n  \"contact_name\": \"Kyaw Kyaw\",\n  \"contact_phone\": \"09123456789\",\n  \"contact_email\": \"guest@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{hourly_idempotency_key}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"hotel_id\": {{hotel_id}},\n  \"package_id\": {{hourly_package_id}},\n  \"room_type_id\": {{room_type_id}},\n  \"rate_type\": \"hourly\",\n  \"hourly_rate_id\": {{hourly_rate_id}},\n  \"start_at\": \"{{start_at}}\",\n  \"duration_hours\": 3,\n  \"quantity\": 1,\n  \"contact_name\": \"Kyaw Kyaw\",\n  \"contact_phone\": \"09123456789\",\n  \"contact_email\": \"guest@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 23,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"pending_payment\",\n    \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 0.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const d = pm.response.json().data;",
+                  "  pm.collectionVariables.set(\"hourly_booking_id\", d.id);",
+                  "  pm.collectionVariables.set(\"hourly_public_token\", d.public_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Poll public booking status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/{{hourly_public_token}}/",
+            "description": "Poll every 3 seconds while waiting_payment; stop on confirmed, canceled or expired. GET reflects expired status without requiring the scheduler to have run."
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/{{hourly_public_token}}/",
+                "description": "Poll every 3 seconds while waiting_payment; stop on confirmed, canceled or expired. GET reflects expired status without requiring the scheduler to have run."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 23,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"pending_payment\",\n    \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 0.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Start AYA checkout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/{{hourly_public_token}}/aya-payment/",
+            "description": "Checkout object is returned from the existing Core AYA integration; fields depend on the configured provider. This URL is illustrative. Repeated checkout does not extend the hold.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"\",\n  \"method\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/{{hourly_public_token}}/aya-payment/",
+                "description": "Checkout object is returned from the existing Core AYA integration; fields depend on the configured provider. This URL is illustrative. Repeated checkout does not extend the hold.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"channel\": \"\",\n  \"method\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"booking\": {\n      \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"booking_code\": \"V77-HTL-26-123456\",\n      \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n      \"hotel_id\": 5,\n      \"package_id\": 1,\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"rate_type\": \"hourly\",\n      \"start_at\": \"2026-12-18T09:00:00+06:30\",\n      \"end_at\": \"2026-12-18T12:00:00+06:30\",\n      \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n      \"quantity\": 1,\n      \"status\": \"waiting_payment\",\n      \"hold_expires_at\": \"2026-12-18T08:45:00+06:30\",\n      \"currency\": \"MMK\",\n      \"room_total\": 20000.0,\n      \"grand_total\": 20000.0,\n      \"amount_paid\": 0.0,\n      \"contact_name\": \"Kyaw Kyaw\",\n      \"contact_phone\": \"09123456789\",\n      \"contact_email\": \"guest@example.com\",\n      \"breakfast_included\": false,\n      \"created_at\": \"2026-12-18T08:30:00+06:30\"\n    },\n    \"checkout\": {\n      \"checkout_url\": \"https://payment.example/checkout/illustrative\"\n    }\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cancel public booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/{{hourly_public_token}}/cancel/",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/public/hourly/bookings/{{hourly_public_token}}/cancel/",
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 23,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n    \"booking_code\": \"V77-HTL-26-123456\",\n    \"public_token\": \"3c281bd8-6396-46ee-bb2c-ab176d202402\",\n    \"hotel_id\": 5,\n    \"package_id\": 1,\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"rate_type\": \"hourly\",\n    \"start_at\": \"2026-12-18T09:00:00+06:30\",\n    \"end_at\": \"2026-12-18T12:00:00+06:30\",\n    \"blocked_until\": \"2026-12-18T12:30:00+06:30\",\n    \"quantity\": 1,\n    \"status\": \"canceled\",\n    \"hold_expires_at\": null,\n    \"currency\": \"MMK\",\n    \"room_total\": 20000.0,\n    \"grand_total\": 20000.0,\n    \"amount_paid\": 0.0,\n    \"contact_name\": \"Kyaw Kyaw\",\n    \"contact_phone\": \"09123456789\",\n    \"contact_email\": \"guest@example.com\",\n    \"breakfast_included\": false,\n    \"created_at\": \"2026-12-18T08:30:00+06:30\"\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Core integration - controlled testing only",
+      "description": "Real payment confirmation must come from the verified Core payment flow. Do not manually mark unpaid production bookings paid. The existing shared /admin/payments/core-success/ route also supports hourly bookings, so existing Core callback configuration remains compatible.",
+      "item": [
+        {
+          "name": "Verified Core payment callback (hourly-only alias)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/payments/core-success/",
+            "description": "Response example abridged: the shared callback returns its existing full BookingSerializer and PaymentSerializer shapes. Duplicate verified payment_reference returns 200 with duplicate=true.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"booking_id\": \"{{hourly_booking_id}}\",\n  \"business_id\": {{core_business_id}},\n  \"reconcile\": true,\n  \"payment\": {\n    \"amount\": \"20000\",\n    \"currency\": \"MMK\",\n    \"payment_reference\": \"HR-VERIFIED-001\",\n    \"provider\": \"aya\",\n    \"status\": \"success\"\n  },\n  \"aya\": {\n    \"status_code\": \"00\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/payments/core-success/",
+                "description": "Response example abridged: the shared callback returns its existing full BookingSerializer and PaymentSerializer shapes. Duplicate verified payment_reference returns 200 with duplicate=true.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"booking_id\": \"{{hourly_booking_id}}\",\n  \"business_id\": {{core_business_id}},\n  \"reconcile\": true,\n  \"payment\": {\n    \"amount\": \"20000\",\n    \"currency\": \"MMK\",\n    \"payment_reference\": \"HR-VERIFIED-001\",\n    \"provider\": \"aya\",\n    \"status\": \"success\"\n  },\n  \"aya\": {\n    \"status_code\": \"00\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"booking\": {\n      \"id\": \"984541bd-b67d-45ab-a28e-86f7aaef0011\",\n      \"source\": \"hourly\",\n      \"status\": \"confirmed\"\n    },\n    \"payment\": {\n      \"provider\": \"aya\",\n      \"amount\": 20000,\n      \"status\": \"paid\"\n    }\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -255,3 +255,6 @@ urlpatterns = [
     path("admin/core-events/", CoreEventView.as_view()),
     path("admin/payments/core-success/", CorePaymentSuccessView.as_view()),
 ] + router.urls
+
+from booking.hourly_urls import urlpatterns as hourly_urlpatterns
+urlpatterns += hourly_urlpatterns

@@ -170,8 +170,13 @@ def sellable_room_count_for_date(room_type, stay_date, base_total=None):
             PhysicalRoom.Status.CLEANING,
         ],
     )
-    blocked_rooms = blocked_rooms.values("physical_room_id").distinct().count()
-    return max(base_total - blocked_rooms, 0)
+    from booking.hourly_services import overnight_hourly_room_ids
+    blocked_ids = set(blocked_rooms.values_list("physical_room_id", flat=True))
+    blocked_ids.update(overnight_hourly_room_ids(room_type.hotel, stay_date, stay_date + timedelta(days=1)))
+    blocked_count = room_type.physical_rooms.filter(pk__in=blocked_ids, is_active=True).exclude(
+        status__in=[PhysicalRoom.Status.OUT_OF_SERVICE, PhysicalRoom.Status.CLEANING],
+    ).count()
+    return max(base_total - blocked_count, 0)
 
 
 def ota_sellable_room_count_for_date(room_type, stay_date):
@@ -1002,6 +1007,8 @@ def _available_physical_rooms_for_booking_room(booking_room):
         and booking.hotel.package in [Hotel.Package.OTA, Hotel.Package.OTA_PMS]
     ):
         candidates = candidates.filter(ota_enabled=True, ota_sale_open=True)
+    from booking.hourly_services import overnight_hourly_room_ids
+    candidates = candidates.exclude(id__in=overnight_hourly_room_ids(booking.hotel, booking.check_in, booking.check_out))
     return list(candidates)
 
 
@@ -1434,6 +1441,8 @@ def uses_shared_daily_inventory(hotel, source, inventory_mode=None):
     physical-room assignments and must not consume or be blocked by that OTA
     pool. physical_room mode intentionally shares capacity between OTA + PMS.
     """
+    if source == Booking.Source.HOURLY:
+        return False
     effective_mode = inventory_mode or hotel.inventory_mode
     if effective_mode != hotel.inventory_mode:
         # This booking belongs to the inactive inventory silo. Its status is
@@ -1839,7 +1848,7 @@ def estimate_booking(data):
 
 @transaction.atomic
 def create_booking(data, idempotency_key=None):
-    hotel = Hotel.objects.get(core_business_id=data["core_business_id"], is_active=True)
+    hotel = Hotel.objects.select_for_update().get(core_business_id=data["core_business_id"], is_active=True)
     source = booking_source(data)
     if source == Booking.Source.OTA and not hotel.public_booking_enabled:
         raise ValidationError("Online booking is unavailable for trial hotels.")
@@ -1901,6 +1910,9 @@ def create_booking(data, idempotency_key=None):
         except (RoomType.DoesNotExist, RatePlan.DoesNotExist):
             raise ValidationError({"rooms": "A selected room type or rate plan is unavailable."})
         quantity = requested["quantity"]
+        if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
+            from booking.hourly_services import assert_overnight_capacity
+            assert_overnight_capacity(room_type, check_in, check_out, quantity, source, data.get("_hourly_capacity_exclude_booking_id"))
         validate_requested_extra_beds(
             room_type, requested.get("extra_beds", 0), quantity,
         )
@@ -3094,6 +3106,9 @@ def record_payment(booking, data, auto_assign=True):
             booking.status = Booking.Status.CONFIRMED
             booking.hold_expires_at = None
         booking.save(update_fields=["amount_paid", "status", "hold_expires_at", "updated_at"])
+        if booking.source == Booking.Source.HOURLY:
+            from booking.hourly_services import notify
+            notify(booking, 'payment_received')
         from booking.booking_services.receipt import finalize_receipt_snapshot
         finalize_receipt_snapshot(
             payment, pending_charge_groups=pending_charge_groups
@@ -3146,6 +3161,9 @@ def _default_rate_plan_for_room_type(room_type, guest_market):
 
 
 def _has_overlapping_room_assignment(physical_room, check_in, check_out, exclude_booking=None):
+    from booking.hourly_services import overnight_hourly_room_ids
+    if physical_room.pk in overnight_hourly_room_ids(physical_room.hotel, check_in, check_out):
+        return True
     overlapping_statuses = [Booking.Status.PENDING_PAYMENT, Booking.Status.WAITING_PAYMENT, Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN]
     queryset = RoomAssignment.objects.filter(
         physical_room=physical_room,
@@ -3561,6 +3579,7 @@ def update_reservation_for_check_in(booking, data, *, replace_payment=False):
     _move_inventory(booking, old_inventory_field)
 
     replacement_payload = {
+        "_hourly_capacity_exclude_booking_id": booking.pk,
         "core_business_id": booking.hotel.core_business_id,
         "core_customer_user_id": booking.core_customer_user_id,
         "source": booking.source,
@@ -3927,6 +3946,9 @@ def cancel_booking(booking):
     booking.status = Booking.Status.CANCELED
     booking.hold_expires_at = None
     booking.save(update_fields=["status", "hold_expires_at", "updated_at"])
+    if booking.source == Booking.Source.HOURLY:
+        from booking.hourly_services import notify
+        notify(booking, 'canceled')
     release_booking_coupon(booking)
     if booking.coupon_discount_amount and booking.grand_total == 0:
         from booking.remittance_services import sync_payment_ledger
@@ -3975,6 +3997,7 @@ def auto_cancel_no_show_reservations(as_of=None):
     booking_ids = list(
         Booking.objects.filter(
             status=Booking.Status.CONFIRMED,
+            source__in=[Booking.Source.OTA, Booking.Source.PMS],
             check_in__lt=as_of,
             hotel_ota_status="",
         ).exclude(
@@ -4080,6 +4103,9 @@ def expire_pending_bookings():
         _move_inventory(booking, "held_rooms")
         booking.status = Booking.Status.EXPIRED
         booking.save(update_fields=["status", "updated_at"])
+        if booking.source == Booking.Source.HOURLY:
+            from booking.hourly_services import notify
+            notify(booking, 'expired')
         release_booking_coupon(booking)
         expired += 1
     return expired

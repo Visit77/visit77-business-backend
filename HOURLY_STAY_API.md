@@ -1,0 +1,307 @@
+# Hourly stay API
+
+Booking-service endpoints under `/api/v1/admin/hourly/` and `/api/v1/public/hourly/`.
+Import **HOURLY_STAY.postman_collection.json**. It contains 58 requests with saved response examples, including the alternate 24-hour rate body.
+
+## Deployment
+
+Deploy the Booking service and run:
+
+```sh
+python manage.py migrate
+```
+
+Migrations 0094 and 0095 add hourly configuration, timestamp reservations and notifications. No Core migration is required. The existing Core AYA checkout and verified payment callback integration is reused. Keep the existing pending-booking expiry task running; hourly availability ignores elapsed holds immediately, and hourly booking reads also persist expiry without waiting for that task.
+
+## Authentication and IDs
+
+Admin requests require both headers:
+
+```http
+X-Booking-Admin-Key: <configured Booking service key>
+X-Booking-Business-ID: 7529
+```
+
+The second header is the **Core business ID**. All hotel, room-type, physical-room, package and rate IDs in hourly request bodies are **Booking-service IDs**. Admin booking creation/estimates always use the header's hotel, regardless of a supplied hotel_id. Public booking details use the unguessable public token. Physical room IDs/numbers are omitted from public booking responses.
+
+Body requests use `Content-Type: application/json`. This API does not accept multipart/form-data.
+
+## Setup order
+
+1. Hotel inventory mode must be `physical_room`. Configure physical rooms in Core and sync them first. Count-only OTA inventory cannot be used for hourly bookings.
+2. Create a package.
+3. Replace its room-type selection.
+4. Create its day/night/hourly rates as needed.
+5. Enable specific physical rooms for hourly sales.
+6. Estimate, create a booking, then record a payment or start AYA checkout.
+
+A room type belongs to one hourly package. All room types in the package share its prices. Physical rooms retain their existing OTA flags and may participate in both OTA and hourly sales.
+
+## Package configuration
+
+```http
+POST /api/v1/admin/hourly/packages/
+```
+
+```json
+{
+  "name": "Time-Slot Package A",
+  "currency": "MMK",
+  "cleaning_minutes": 30,
+  "is_active": true
+}
+```
+
+Current currency support is MMK, with positive whole-kyat prices. Cleaning buffer defaults to 30 minutes and can be 0–1440 minutes. A booking freezes its selected rate, amount, breakfast flag and cleaning buffer. Later configuration changes do not reprice or shorten existing bookings.
+
+```http
+PUT /api/v1/admin/hourly/packages/1/room-types/
+```
+
+```json
+{"room_type_ids": [2292, 2293]}
+```
+
+This replaces the selection; PATCH is also accepted. An empty list clears it. A type in another package is rejected. Remove enabled hourly rooms before detaching their room type. Package detail returns room-type objects and all rates.
+
+Used packages cannot be deleted; PATCH `{"is_active": false}` instead. Used rates cannot be deleted, but may be edited for future bookings. Public discovery returns active packages only; disabled public hotel access is respected.
+
+## Day/night rates
+
+```http
+POST /api/v1/admin/hourly/packages/1/day-rate/
+```
+
+```json
+{"start_time": "08:00", "end_time": "17:00", "price": 50000}
+```
+
+```http
+POST /api/v1/admin/hourly/packages/1/night-rate/
+```
+
+```json
+{
+  "start_time": "19:00",
+  "end_time": "07:00",
+  "price": 60000,
+  "breakfast_included": true
+}
+```
+
+One rate per kind per package. GET/PATCH/DELETE use the same paths. Night windows may cross midnight. Day stays finish later on the same day. Day and night windows cannot overlap. Their prices cover the complete fixed session; start_at must match the configured session start.
+
+Hourly rates are alternative products and may overlap day/night rate windows. Actual physical bookings still cannot overlap.
+
+## Hourly rates: six duration prices
+
+```http
+POST /api/v1/admin/hourly/packages/1/hourly-rates/
+```
+
+```json
+{
+  "available_24_hours": false,
+  "start_time": "08:00",
+  "end_time": "17:00",
+  "prices": [
+    {"hours": 1, "price": 10000},
+    {"hours": 2, "price": 15000},
+    {"hours": 3, "price": 20000},
+    {"hours": 4, "price": 30000},
+    {"hours": 5, "price": 35000},
+    {"hours": 6, "price": 40000}
+  ]
+}
+```
+
+The response data is:
+
+```json
+{
+  "id": 3,
+  "package_id": 1,
+  "kind": "hourly",
+  "available_24_hours": false,
+  "start_time": "08:00:00",
+  "end_time": "17:00:00",
+  "currency": "MMK",
+  "price": null,
+  "breakfast_included": false,
+  "prices": [
+    {"hours": 1, "price": 10000.0},
+    {"hours": 2, "price": 15000.0},
+    {"hours": 3, "price": 20000.0},
+    {"hours": 4, "price": 30000.0},
+    {"hours": 5, "price": 35000.0},
+    {"hours": 6, "price": 40000.0}
+  ]
+}
+```
+
+`price` is the total for the selected duration, not a multiplier. Omit durations that are not offered. Each duration must be unique, 1–6 hours, with a positive price. It cannot exceed its availability window. PATCH prices replaces the entire duration-price list for that window.
+
+24-hour mode uses:
+
+```json
+{
+  "available_24_hours": true,
+  "start_time": null,
+  "end_time": null,
+  "prices": [
+    {"hours": 3, "price": 20000},
+    {"hours": 4, "price": 30000},
+    {"hours": 5, "price": 35000},
+    {"hours": 6, "price": 40000}
+  ]
+}
+```
+
+24 hours means guests may start at any time, not that they can buy a 24-hour stay. Only one hourly rate may exist in this mode. For window mode, multiple windows may exist but cannot overlap, including across midnight. Adjacent windows are allowed. Update/delete individual windows at `hourly-rates/{rate_id}/`.
+
+The full stay must fit inside one selected window. For an 08:00–17:00 window, a 3-hour stay may start no later than 14:00. Cleaning may extend past the sale window, and is still reserved against other bookings.
+
+## Physical rooms and closures
+
+```http
+GET /api/v1/admin/hourly/room-selection/?room_type_id=2292
+POST /api/v1/admin/hourly/rooms/
+```
+
+```json
+{"physical_room_ids": [101, 102]}
+```
+
+GET `rooms/` returns enabled rooms with their room type, room number, floor, building, operational status and current hourly closure flag. DELETE `rooms/{physical_room_id}/` disables hourly sales without deleting the physical room or changing OTA configuration. Active bookings/buffers prevent removal.
+
+```http
+POST /api/v1/admin/hourly/closures/
+```
+
+```json
+{
+  "physical_room": 101,
+  "start_at": "2026-12-18T13:00:00+06:30",
+  "end_at": "2026-12-18T17:00:00+06:30",
+  "note": "Hourly sales closed"
+}
+```
+
+Omit start_at to close now; set end_at=null to close until reopened. GET/PATCH `closures/{id}/` reads/edits it; DELETE marks it inactive to reopen. Closing a period occupied by an existing hourly booking or its buffer returns 400 with conflicting booking IDs. Existing bookings are never silently canceled.
+
+Hourly closures affect hourly sales only. Existing shared PhysicalRoomBlock records and operational out-of-service/cleaning states also block hourly sales. Use a shared block for hotel maintenance affecting OTA/PMS too.
+
+## Estimate and booking
+
+```http
+POST /api/v1/public/hourly/estimate/
+```
+
+```json
+{
+  "hotel_id": 5,
+  "package_id": 1,
+  "room_type_id": 2292,
+  "rate_type": "hourly",
+  "hourly_rate_id": 3,
+  "start_at": "2026-12-18T09:00:00+06:30",
+  "duration_hours": 3,
+  "quantity": 1
+}
+```
+
+All timestamps must include a timezone offset and use minute precision. Hotel timezone determines daily windows, night rollover and date filters. No end_at or price is accepted from the client for calculation. The server derives both. An unavailable interval returns 400 with the available room count in the validation message.
+
+Use rate_type `day` or `night` for fixed sessions; hourly_rate_id and duration_hours are only required for `hourly`.
+
+To create, POST the same selection plus contact_name, contact_phone, optional contact_email/special_request to `/api/v1/public/hourly/bookings/`. Admin equivalents are `/admin/hourly/estimate/` and `/admin/hourly/bookings/`. Only admin may additionally send `physical_room_ids`; the unique ID count must equal quantity and every room must be available.
+
+Creation locks and reserves actual physical rooms through stay end plus cleaning buffer. It also preserves capacity for OTA/PMS bookings awaiting physical assignment. OTA/PMS room assignments and new overnight holds check hourly conflicts. OTA/PMS dates are converted using the hotel's normal check-in/check-out times. A morning hourly stay can coexist with a later overnight arrival if the stay and buffer finish before that arrival.
+
+Optional `Idempotency-Key` prevents duplicate creation per hotel. Replaying it returns the original booking; change it when creating a different booking. Payment holds use BOOKING_HOLD_MINUTES (default 15), capped at the hourly start time. Checking a quote does not hold inventory.
+
+## Payment and lifecycle
+
+```text
+pending_payment -> waiting_payment -> confirmed -> checked_in -> checked_out
+       |                  |
+       +---- expired -----+
+
+pending_payment / waiting_payment / confirmed -> canceled
+```
+
+Public checkout:
+
+```http
+POST /api/v1/public/hourly/bookings/{public_token}/aya-payment/
+```
+
+```json
+{"channel": "", "method": ""}
+```
+
+Returns `data.booking` with hourly datetime fields and `data.checkout` from the existing Core AYA gateway. A retry does not extend the hold. Poll GET `/public/hourly/bookings/{public_token}/` while waiting; stop on confirmed/expired/canceled. The existing Core verified callback `/admin/payments/core-success/` supports hourly booking IDs. The hourly-only alias is `/admin/hourly/payments/core-success/`. Both use the existing Core payload contract and duplicate provider-reference handling. A verified late payment can restore inventory only while the start is still future and sufficient rooms remain; otherwise it returns a reconciliation error instead of displacing another booking.
+
+Admin cash/MMQR/other payments:
+
+```http
+POST /api/v1/admin/hourly/bookings/{booking_id}/payments/
+```
+
+```json
+{"amount": 20000, "provider": "cash", "provider_reference": ""}
+```
+
+A successful positive deposit/full payment confirms the booking. Overpayment is rejected. Check-in requires a confirmed booking inside its stay interval and ready assigned rooms. Check-out requires checked-in status and no outstanding balance. With cleaning_minutes=0, check-out sets rooms to vacant and releases them immediately, without a ready call. With a positive buffer, check-out sets rooms to cleaning; its actual time plus the frozen cleaning buffer controls release. POST `/admin/hourly/rooms/{physical_room_id}/ready/` marks a cleaned room vacant, without shortening an existing buffer. Overdue checked-in stays continue blocking the room until checkout.
+
+Cancel endpoints release hourly inventory and do not automatically refund money. Financial refund policy/commission is not inferred from the overnight OTA product. Hourly prices currently become the booking/invoice total directly, with no automatic additional OTA tax or commission. Hourly revenue is separate from OTA remittance calculations.
+
+## Lists and operational APIs
+
+| Method | Admin path under `/api/v1/admin/hourly/` | Behavior |
+|---|---|---|
+| GET | packages/, packages/{id}/ | Package list/detail |
+| POST/PATCH/DELETE | packages/ or packages/{id}/ | Create/update/delete unused package |
+| GET/PUT/PATCH | packages/{id}/room-types/ | Read/replace room types |
+| GET/POST/PATCH/DELETE | packages/{id}/day-rate/, night-rate/ | Fixed-session rates |
+| GET/POST | packages/{id}/hourly-rates/ | List/create hourly windows |
+| GET/PATCH/DELETE | packages/{id}/hourly-rates/{rate_id}/ | Window detail/update/delete |
+| GET | room-selection/, rooms/, rooms/{physical_room_id}/ | Existing/enabled physical rooms |
+| POST | rooms/ | Enable physical rooms |
+| DELETE | rooms/{physical_room_id}/ | Disable hourly room |
+| POST | rooms/{physical_room_id}/ready/ | Mark cleaned room ready |
+| GET/POST | closures/ | List/create hourly closures |
+| GET/PATCH/DELETE | closures/{id}/ | Detail/edit/reopen |
+| GET or POST | availability/ | Same validated selection/result as estimate |
+| POST | estimate/ | Calculate selected stay |
+| GET/POST | bookings/ | List/create |
+| GET | bookings/{booking_id}/ | Detail |
+| POST | bookings/{booking_id}/payments/ | Manual payment |
+| POST | bookings/{booking_id}/check-in/, check-out/, cancel/ | Lifecycle actions |
+| GET | guests/ | One guest-contact booking summary per stay |
+| GET | room-board/ | Booking intervals with physical rooms for timeline display |
+| GET | revenue/ | Hourly booking count and payment/refund totals by currency |
+| GET/POST | notifications/ | List / mark all read |
+| GET/POST | notifications/{id}/ | Detail / mark read |
+
+Booking, guest and board lists support search (booking-code substring/suffix, contact name/phone/email), status, date_from/date_to. They sort start_at descending, then ID descending. Date filters use hotel-local start dates. Revenue supports date_from/date_to using stay start date, and includes actual recorded payments less recorded refunds. Notifications support unread=true and are ordered newest first; events include new_booking, payment_received, check_in, check_out, canceled and expired. Notifications are stored in-app; this feature does not send hourly email/SMS using overnight templates.
+
+List pagination is optional: omit limit and offset to get all; otherwise limit is 1–100 and offset is a **1-based page number**, matching the existing Booking API convention. Paginated responses include count (total), returned_count, limit and offset.
+
+Public endpoints:
+
+```http
+GET  /api/v1/public/hourly/hotels/{hotel_id}/packages/
+GET  /api/v1/public/hourly/availability/
+POST /api/v1/public/hourly/estimate/
+POST /api/v1/public/hourly/bookings/
+GET  /api/v1/public/hourly/bookings/{public_token}/
+POST /api/v1/public/hourly/bookings/{public_token}/aya-payment/
+POST /api/v1/public/hourly/bookings/{public_token}/cancel/
+```
+
+## Postman usage
+
+Set booking_base_url, booking_admin_key, core_business_id, hotel_id, room_type_id and physical_room_id. Set a future start_at, stay_date and closure dates before sending. Package/rate/closure/booking creation responses save their IDs into collection variables. A pre-request script encodes start_at for GET query parameters and generates an idempotency key if missing. Clear/change hourly_idempotency_key for a new booking.
+
+Use requests in business-flow order. This collection is a reference, not an unconditional collection runner: deactivate/delete, alternative rate modes, manual cash payment, AYA checkout, check-in and cancel are alternative operations with real state requirements. Saved examples use illustrative IDs/dates. Each request includes a response example; the AYA checkout payload varies with the existing gateway and the verified callback example is explicitly abridged.

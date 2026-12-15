@@ -1,0 +1,165 @@
+from datetime import time
+from decimal import Decimal
+from rest_framework import serializers
+from booking.models import (HourlyPackage, HourlyRate, HourlyClosure, PhysicalRoom)
+
+
+def minutes(value):
+    return value.hour * 60 + value.minute
+
+
+def segments(start, end):
+    a, b = minutes(start), minutes(end)
+    return [(a, b)] if b > a else [(a, 1440), (0, b)]
+
+
+def windows_overlap(a, b):
+    return any(x < v and u < y for x, y in segments(a.start_time, a.end_time)
+               for u, v in segments(b.start_time, b.end_time))
+
+
+class PackageSerializer(serializers.ModelSerializer):
+    room_types = serializers.SerializerMethodField()
+    rates = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HourlyPackage
+        fields = ['id', 'name', 'currency', 'is_active', 'cleaning_minutes', 'room_types', 'rates', 'created_at', 'updated_at']
+
+    def validate_currency(self, value):
+        if value != 'MMK':
+            raise serializers.ValidationError('Hourly checkout currently supports MMK.')
+        return value
+
+    def validate_cleaning_minutes(self, value):
+        if value > 1440:
+            raise serializers.ValidationError('Cleaning buffer cannot exceed 1440 minutes.')
+        return value
+
+    def get_room_types(self, obj):
+        return [{'id': x.room_type_id, 'name': x.room_type.name} for x in obj.room_type_links.select_related('room_type')]
+
+    def get_rates(self, obj):
+        return RateSerializer(obj.rates.all(), many=True).data
+
+
+class DurationPriceSerializer(serializers.Serializer):
+    hours = serializers.IntegerField(min_value=1, max_value=6)
+    price = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('1'))
+
+
+class RateSerializer(serializers.ModelSerializer):
+    package_id = serializers.IntegerField(read_only=True)
+    currency = serializers.CharField(source='package.currency', read_only=True)
+    prices = DurationPriceSerializer(many=True, required=False)
+
+    class Meta:
+        model = HourlyRate
+        fields = ['id', 'package_id', 'kind', 'available_24_hours', 'start_time', 'end_time', 'currency', 'price', 'breakfast_included', 'prices']
+        read_only_fields = ['kind']
+        validators = []
+
+    def validate(self, attrs):
+        old = self.instance
+        def val(key, default=None):
+            return attrs.get(key, getattr(old, key, default))
+        kind = self.context['kind']
+        all_day = val('available_24_hours', False)
+        start, end = val('start_time'), val('end_time')
+        prices, price = val('prices', []), val('price')
+        if all_day:
+            if kind != 'hourly' or start is not None or end is not None:
+                raise serializers.ValidationError('24-hour mode is only for hourly rates and requires null start_time/end_time.')
+        elif not start or not end or start == end:
+            raise serializers.ValidationError('A nonempty start_time/end_time window is required; use available_24_hours for all day.')
+        for value in (start, end):
+            if value and (value.second or value.microsecond):
+                raise serializers.ValidationError('Times must use minute precision (HH:MM).')
+        if kind == 'day' and end <= start:
+            raise serializers.ValidationError('Day stay must end on the same day, after its start.')
+        if kind == 'hourly':
+            if price is not None or val('breakfast_included', False):
+                raise serializers.ValidationError('Hourly rates use prices; breakfast is configured on night rates only.')
+            if not prices or len({x['hours'] for x in prices}) != len(prices):
+                raise serializers.ValidationError({'prices': 'Provide unique durations from 1 to 6 hours.'})
+            window_minutes = 1440 if all_day else (minutes(end) - minutes(start)) % 1440
+            if any(x['hours'] * 60 > window_minutes for x in prices):
+                raise serializers.ValidationError({'prices': 'A duration cannot be longer than the time window.'})
+            attrs['prices'] = sorted([{'hours': x['hours'], 'price': str(x['price'])} for x in prices], key=lambda x: x['hours'])
+        else:
+            if price is None or price <= 0 or price != price.to_integral_value():
+                raise serializers.ValidationError({'price': 'A positive whole MMK package price is required.'})
+            if prices:
+                raise serializers.ValidationError({'prices': 'Duration prices are only for hourly rates.'})
+            if kind == 'day' and val('breakfast_included', False):
+                raise serializers.ValidationError('Breakfast is configured on night rates only.')
+        if kind == 'hourly' and any(Decimal(str(x['price'])) % 1 for x in attrs['prices']):
+            raise serializers.ValidationError({'prices': 'MMK prices must be whole amounts.'})
+        package = self.context['package']
+        others = package.rates.exclude(pk=old.pk if old else None)
+        if kind == 'hourly':
+            others = others.filter(kind='hourly')
+            if others.exists() and (all_day or others.filter(available_24_hours=True).exists()):
+                raise serializers.ValidationError('A 24-hour hourly rate cannot coexist with other hourly windows.')
+        else:
+            others = others.exclude(kind='hourly')
+        from types import SimpleNamespace
+        proposed = SimpleNamespace(start_time=start, end_time=end)
+        if not all_day and any(windows_overlap(proposed, other) for other in others):
+            raise serializers.ValidationError('Rate windows overlap.')
+        return attrs
+
+
+class AwareDateTimeField(serializers.DateTimeField):
+    def to_internal_value(self, value):
+        from django.utils import timezone
+        from django.utils.dateparse import parse_datetime
+        try:
+            parsed = parse_datetime(value) if isinstance(value, str) else value
+        except ValueError:
+            parsed = None
+        if parsed is not None and hasattr(parsed, 'tzinfo') and timezone.is_naive(parsed):
+            raise serializers.ValidationError('Include a timezone offset, such as +06:30 or Z.')
+        return super().to_internal_value(value)
+
+
+class EstimateSerializer(serializers.Serializer):
+    hotel_id = serializers.IntegerField(min_value=1)
+    package_id = serializers.IntegerField(min_value=1)
+    room_type_id = serializers.IntegerField(min_value=1)
+    rate_type = serializers.ChoiceField(choices=['day', 'night', 'hourly'])
+    hourly_rate_id = serializers.IntegerField(min_value=1, required=False)
+    start_at = AwareDateTimeField()
+    duration_hours = serializers.IntegerField(min_value=1, max_value=6, required=False)
+    quantity = serializers.IntegerField(min_value=1, max_value=20, default=1)
+    physical_room_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, allow_empty=False)
+
+
+class StayCreateSerializer(EstimateSerializer):
+    contact_name = serializers.CharField(max_length=255)
+    contact_phone = serializers.CharField(max_length=64)
+    contact_email = serializers.EmailField(required=False, allow_blank=True, default='')
+    special_request = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class ClosureSerializer(serializers.ModelSerializer):
+    start_at = AwareDateTimeField(required=False)
+    end_at = AwareDateTimeField(required=False, allow_null=True)
+
+    class Meta:
+        model = HourlyClosure
+        fields = ['id', 'physical_room', 'start_at', 'end_at', 'note', 'is_active']
+        extra_kwargs = {'start_at': {'required': False}}
+
+    def validate(self, attrs):
+        from django.utils import timezone
+        attrs.setdefault('start_at', getattr(self.instance, 'start_at', None) or timezone.now())
+        end = attrs.get('end_at', getattr(self.instance, 'end_at', None))
+        if end and end <= attrs['start_at']:
+            raise serializers.ValidationError('end_at must be after start_at.')
+        room = attrs.get('physical_room', getattr(self.instance, 'physical_room', None))
+        if room.hotel_id != self.context['hotel'].id:
+            raise serializers.ValidationError('Room belongs to another hotel.')
+        if not hasattr(room, 'hourly_config') or not room.hourly_config.is_active:
+            raise serializers.ValidationError('Room is not enabled for hourly stays.')
+        return attrs

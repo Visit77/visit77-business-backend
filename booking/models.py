@@ -412,6 +412,22 @@ class PhysicalRoomBlock(models.Model):
         ]
 
 
+    def save(self, *args, **kwargs):
+        with transaction.atomic():
+            room = PhysicalRoom.objects.select_for_update().get(pk=self.physical_room_id)
+            if self.is_active:
+                from datetime import datetime, time, timedelta
+                from zoneinfo import ZoneInfo
+                from booking.hourly_services import overlapping_hourly_room_ids
+                from rest_framework.exceptions import ValidationError as APIValidationError
+                tz = ZoneInfo(room.hotel.timezone)
+                start = datetime.combine(self.start_date, time.min, tzinfo=tz)
+                end = datetime.combine(self.end_date + timedelta(days=1), time.min, tzinfo=tz)
+                if room.pk in overlapping_hourly_room_ids(room.hotel, start, end):
+                    raise APIValidationError('This room has an hourly booking or cleaning buffer in the blocked period.')
+            return super().save(*args, **kwargs)
+
+
 class RatePlan(models.Model):
     class Source(models.TextChoices):
         CORE = "core", "Core generated"
@@ -896,6 +912,7 @@ class Booking(models.Model):
     class Source(models.TextChoices):
         OTA = "ota", "OTA"
         PMS = "pms", "PMS"
+        HOURLY = "hourly", "Hourly"
 
     class Status(models.TextChoices):
         PENDING_PAYMENT = "pending_payment", "Pending payment"
@@ -1190,6 +1207,15 @@ class RoomAssignment(models.Model):
     physical_room = models.ForeignKey(PhysicalRoom, on_delete=models.PROTECT, related_name="assignments")
     assigned_at = models.DateTimeField(auto_now_add=True)
     released_at = models.DateTimeField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        # Every OTA/PMS assignment, including manual moves, shares this room lock.
+        with transaction.atomic():
+            room = PhysicalRoom.objects.select_for_update().get(pk=self.physical_room_id)
+            if self.released_at is None:
+                from booking.hourly_services import assert_overnight_room_free
+                assert_overnight_room_free(room, self.booking_room.booking)
+            return super().save(*args, **kwargs)
 
 
 class Invoice(models.Model):
@@ -1644,3 +1670,8 @@ class BookingCoupon(models.Model):
             models.UniqueConstraint(fields=["campaign", "user_id", "slot"], name="unique_coupon_user_campaign_slot"),
         ]
         indexes = [models.Index(fields=["user_id", "campaign"])]
+
+# Register hourly models in this existing app (migration and admin discovery).
+from booking.hourly_models import (HourlyPackage, HourlyPackageRoomType, HourlyRate,
+    HourlyRoom, HourlyClosure, HourlyStay, HourlyReservation)
+from booking.hourly_models import HourlyNotification
