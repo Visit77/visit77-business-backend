@@ -78,6 +78,9 @@ class RateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError('Hourly rates use prices; breakfast is configured on night rates only.')
             if not prices or len({x['hours'] for x in prices}) != len(prices):
                 raise serializers.ValidationError({'prices': 'Provide unique durations from 1 to 6 hours.'})
+            hours = sorted(x['hours'] for x in prices)
+            if hours != list(range(hours[0], 7)):
+                raise serializers.ValidationError({'prices': 'Include every duration from the starting hour through 6 hours (e.g. 3, 4, 5, 6).'})
             window_minutes = 1440 if all_day else (minutes(end) - minutes(start)) % 1440
             if any(x['hours'] * 60 > window_minutes for x in prices):
                 raise serializers.ValidationError({'prices': 'A duration cannot be longer than the time window.'})

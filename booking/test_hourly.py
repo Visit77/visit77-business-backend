@@ -291,7 +291,7 @@ class HourlyTests(TestCase):
     def test_rate_currency_is_required_on_creation_and_used_for_estimate(self):
         self.rate.delete()
         path=f'packages/{self.package.pk}/hourly-rates/'
-        payload={'available_24_hours':True,'prices':[{'hours':3,'price':20000}]}
+        payload={'available_24_hours':True,'prices':[{'hours':n,'price':20000} for n in range(3,7)]}
         self.assertEqual(self.post(path,payload).status_code,400)
         response=self.post(path,dict(payload,currency='MMK'))
         self.assertEqual(response.status_code,201,response.data)
@@ -335,3 +335,24 @@ class HourlyTests(TestCase):
         pms,pms_room=self.overnight()
         RoomAssignment.objects.create(booking_room=pms_room,physical_room=self.rooms[0])
         self.assertEqual(self.post('estimate/',data).status_code,400)
+
+
+    def test_duration_prices_must_continue_from_minimum_through_six(self):
+        self.rate.delete()
+        path=f'packages/{self.package.pk}/hourly-rates/'
+        for minimum in range(1,7):
+            payload={'currency':'MMK','available_24_hours':True,
+                'prices':[{'hours':n,'price':n*10000} for n in range(minimum,7)]}
+            response=self.post(path,payload)
+            self.assertEqual(response.status_code,201,response.data)
+            rate_id=response.data['data']['id']
+            self.assertEqual([p['hours'] for p in response.data['data']['prices']],list(range(minimum,7)))
+            for invalid in [[3,6],[4,6],[3,4,5],[1,2,3,4,5]]:
+                prices=[{'hours':n,'price':n*10000} for n in invalid]
+                response=self.client.patch(self.base+path+f'{rate_id}/',{'prices':prices},format='json',**self.headers)
+                self.assertEqual(response.status_code,400,response.data)
+            HourlyRate.objects.get(pk=rate_id).delete()
+        for invalid in [[3,6],[4,6],[3,4,5],[1,2,3,4,5]]:
+            response=self.post(path,{'currency':'MMK','available_24_hours':True,
+                'prices':[{'hours':n,'price':n*10000} for n in invalid]})
+            self.assertEqual(response.status_code,400,response.data)

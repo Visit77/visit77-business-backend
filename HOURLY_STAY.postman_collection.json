@@ -1095,7 +1095,7 @@
     },
     {
       "name": "03 Hourly rates - 1 to 6 hours",
-      "description": "prices[].price is the TOTAL for that duration. Omit durations you do not sell. Slots cannot overlap, including across midnight. Use the 24-hour example OR time windows, never both.",
+      "description": "prices[].price is the TOTAL for that duration. Include all durations from the minimum through 6: 3,4,5,6 or 4,5,6 etc. Only leading hours may be omitted; gaps or missing hour 6 are rejected. Slots cannot overlap, including across midnight. Use 24-hour mode OR time windows, never both.",
       "item": [
         {
           "name": "Create hourly window with six prices",

@@ -142,7 +142,7 @@ The response data is:
 }
 ```
 
-`price` is the total for the selected duration, not a multiplier. Omit durations that are not offered. Each duration must be unique, 1–6 hours, with a positive price. It cannot exceed its availability window. PATCH prices replaces the entire duration-price list for that window.
+`price` is the total for the selected duration, not a multiplier. Only leading durations below the minimum stay may be omitted. Include every duration from the selected minimum through 6: e.g. [3,4,5,6], [4,5,6] or [1,2,3,4,5,6]. Gaps and missing 6-hour prices are rejected on both create and PATCH. Each duration must be unique, 1–6 hours, with a positive price. It cannot exceed its availability window. PATCH prices replaces the entire duration-price list for that window.
 
 24-hour mode uses:
 
