@@ -62,6 +62,7 @@ class Hotel(models.Model):
     address = models.TextField(blank=True)
     phone = models.TextField(blank=True)
     cover_image_url = models.URLField(max_length=1000, blank=True)
+    hourly_package_sequence = models.PositiveIntegerField(default=0, editable=False)
     base_currency = models.CharField(max_length=3, default="MMK")
     package = models.CharField(max_length=24, choices=Package.choices, default=Package.OTA)
     remittance_payout_option = models.CharField(
@@ -115,7 +116,16 @@ class Hotel(models.Model):
                 raise RuntimeError("Unable to allocate a unique hotel document code.")
             if kwargs.get("update_fields") is not None:
                 kwargs["update_fields"] = set(kwargs["update_fields"]) | {"document_code"}
-        return super().save(*args, **kwargs)
+        with transaction.atomic():
+            created = self._state.adding
+            if not created:
+                current = Hotel.objects.select_for_update().only('hourly_package_sequence').get(pk=self.pk)
+                self.hourly_package_sequence = max(self.hourly_package_sequence, current.hourly_package_sequence)
+            result = super().save(*args, **kwargs)
+            if created:
+                from booking.hourly_packages import seed_default_packages
+                seed_default_packages(self)
+            return result
 
     def has_feature(self, key):
         return bool((self.features or {}).get(key))

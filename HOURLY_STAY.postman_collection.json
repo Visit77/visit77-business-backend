@@ -130,10 +130,10 @@
               }
             ],
             "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/",
-            "description": "",
+            "description": "No request fields are required. Send {} or an empty body; the next generated package is created automatically. Currency belongs to each day/night/hourly rate.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"currency\": \"MMK\",\n  \"cleaning_minutes\": 30,\n  \"is_active\": true\n}",
+              "raw": "{}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -161,10 +161,10 @@
                   }
                 ],
                 "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/",
-                "description": "",
+                "description": "Name is generated automatically and read-only. Each hotel starts with Time Slot Package A and B. New packages use C, D ... Z, AA, BB ...; deleted names are never reused.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"currency\": \"MMK\",\n  \"cleaning_minutes\": 30,\n  \"is_active\": true\n}",
+                  "raw": "{}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -180,7 +180,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [],\n    \"rates\": [],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 8,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": {\n    \"id\": 3,\n    \"name\": \"Time Slot Package C\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [],\n    \"rates\": [],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
             }
           ],
           "event": [
@@ -241,7 +241,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Time-Slot Package A\",\n      \"currency\": \"MMK\",\n      \"is_active\": true,\n      \"cleaning_minutes\": 30,\n      \"room_types\": [\n        {\n          \"id\": 2292,\n          \"name\": \"Standard Double Room\"\n        }\n      ],\n      \"rates\": [\n        {\n          \"id\": 3,\n          \"package_id\": 1,\n          \"kind\": \"hourly\",\n          \"available_24_hours\": false,\n          \"start_time\": \"08:00:00\",\n          \"end_time\": \"17:00:00\",\n          \"currency\": \"MMK\",\n          \"price\": null,\n          \"breakfast_included\": false,\n          \"prices\": [\n            {\n              \"hours\": 1,\n              \"price\": 10000\n            },\n            {\n              \"hours\": 2,\n              \"price\": 15000\n            },\n            {\n              \"hours\": 3,\n              \"price\": 20000\n            },\n            {\n              \"hours\": 4,\n              \"price\": 30000\n            },\n            {\n              \"hours\": 5,\n              \"price\": 35000\n            },\n            {\n              \"hours\": 6,\n              \"price\": 40000\n            }\n          ]\n        }\n      ],\n      \"created_at\": \"2026-12-18T08:00:00+06:30\",\n      \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n    }\n  ],\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Time Slot Package A\",\n      \"is_active\": true,\n      \"cleaning_minutes\": 30,\n      \"room_types\": [\n        {\n          \"id\": 2292,\n          \"name\": \"Standard Double Room\"\n        }\n      ],\n      \"rates\": [\n        {\n          \"id\": 3,\n          \"package_id\": 1,\n          \"kind\": \"hourly\",\n          \"available_24_hours\": false,\n          \"start_time\": \"08:00:00\",\n          \"end_time\": \"17:00:00\",\n          \"currency\": \"MMK\",\n          \"price\": null,\n          \"breakfast_included\": false,\n          \"prices\": [\n            {\n              \"hours\": 1,\n              \"price\": 10000\n            },\n            {\n              \"hours\": 2,\n              \"price\": 15000\n            },\n            {\n              \"hours\": 3,\n              \"price\": 20000\n            },\n            {\n              \"hours\": 4,\n              \"price\": 30000\n            },\n            {\n              \"hours\": 5,\n              \"price\": 35000\n            },\n            {\n              \"hours\": 6,\n              \"price\": 40000\n            }\n          ]\n        }\n      ],\n      \"created_at\": \"2026-12-18T08:00:00+06:30\",\n      \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         },
@@ -288,7 +288,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 8,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time Slot Package A\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
             }
           ]
         },
@@ -311,10 +311,10 @@
               }
             ],
             "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
-            "description": "",
+            "description": "Name is generated automatically and read-only. Each hotel starts with Time Slot Package A and B. New packages use C, D ... Z, AA, BB ...; deleted names are never reused.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"cleaning_minutes\": 30\n}",
+              "raw": "{\n  \"cleaning_minutes\": 30\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -342,10 +342,10 @@
                   }
                 ],
                 "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
-                "description": "",
+                "description": "Name is generated automatically and read-only. Each hotel starts with Time Slot Package A and B. New packages use C, D ... Z, AA, BB ...; deleted names are never reused.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Time-Slot Package A\",\n  \"cleaning_minutes\": 30\n}",
+                  "raw": "{\n  \"cleaning_minutes\": 30\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -361,7 +361,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 8,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time Slot Package A\",\n    \"is_active\": true,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
             }
           ]
         },
@@ -554,7 +554,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time-Slot Package A\",\n    \"currency\": \"MMK\",\n    \"is_active\": false,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 8,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"name\": \"Time Slot Package A\",\n    \"is_active\": false,\n    \"cleaning_minutes\": 30,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"name\": \"Standard Double Room\"\n      }\n    ],\n    \"rates\": [\n      {\n        \"id\": 3,\n        \"package_id\": 1,\n        \"kind\": \"hourly\",\n        \"available_24_hours\": false,\n        \"start_time\": \"08:00:00\",\n        \"end_time\": \"17:00:00\",\n        \"currency\": \"MMK\",\n        \"price\": null,\n        \"breakfast_included\": false,\n        \"prices\": [\n          {\n            \"hours\": 1,\n            \"price\": 10000\n          },\n          {\n            \"hours\": 2,\n            \"price\": 15000\n          },\n          {\n            \"hours\": 3,\n            \"price\": 20000\n          },\n          {\n            \"hours\": 4,\n            \"price\": 30000\n          },\n          {\n            \"hours\": 5,\n            \"price\": 35000\n          },\n          {\n            \"hours\": 6,\n            \"price\": 40000\n          }\n        ]\n      }\n    ],\n    \"created_at\": \"2026-12-18T08:00:00+06:30\",\n    \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n  },\n  \"error\": []\n}"
             }
           ]
         },
@@ -573,7 +573,7 @@
               }
             ],
             "url": "{{booking_base_url}}/api/v1/admin/hourly/packages/{{hourly_package_id}}/",
-            "description": "Only succeeds if unused by bookings and no hourly rooms remain. Used packages must be deactivated."
+            "description": "Only an empty package with no room types, no day/night/hourly rates and no historical bookings may be deleted. Deleted letters are not reused."
           },
           "response": [
             {
@@ -633,7 +633,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"price\": 50000\n}",
+              "raw": "{\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"price\": 50000,\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -664,7 +664,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"price\": 50000\n}",
+                  "raw": "{\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"price\": 50000,\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -753,7 +753,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"price\": 55000\n}",
+              "raw": "{\n  \"price\": 55000,\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -784,7 +784,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"price\": 55000\n}",
+                  "raw": "{\n  \"price\": 55000,\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -873,7 +873,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"start_time\": \"19:00\",\n  \"end_time\": \"07:00\",\n  \"price\": 60000,\n  \"breakfast_included\": true\n}",
+              "raw": "{\n  \"start_time\": \"19:00\",\n  \"end_time\": \"07:00\",\n  \"price\": 60000,\n  \"breakfast_included\": true,\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -904,7 +904,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"start_time\": \"19:00\",\n  \"end_time\": \"07:00\",\n  \"price\": 60000,\n  \"breakfast_included\": true\n}",
+                  "raw": "{\n  \"start_time\": \"19:00\",\n  \"end_time\": \"07:00\",\n  \"price\": 60000,\n  \"breakfast_included\": true,\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -993,7 +993,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"price\": 65000\n}",
+              "raw": "{\n  \"price\": 65000,\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1024,7 +1024,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"price\": 65000\n}",
+                  "raw": "{\n  \"price\": 65000,\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1119,7 +1119,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"available_24_hours\": false,\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+              "raw": "{\n  \"available_24_hours\": false,\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1150,7 +1150,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"available_24_hours\": false,\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "raw": "{\n  \"available_24_hours\": false,\n  \"start_time\": \"08:00\",\n  \"end_time\": \"17:00\",\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1190,7 +1190,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1340,7 +1340,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"prices\": [\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+              "raw": "{\n  \"prices\": [\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1371,7 +1371,7 @@
                 "description": "",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"prices\": [\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "raw": "{\n  \"prices\": [\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1413,7 +1413,7 @@
             "description": "First remove any other hourly windows; start_time and end_time must explicitly be null.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+              "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1444,7 +1444,7 @@
                 "description": "First remove any other hourly windows; start_time and end_time must explicitly be null.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ]\n}",
+                  "raw": "{\n  \"available_24_hours\": true,\n  \"start_time\": null,\n  \"end_time\": null,\n  \"prices\": [\n    {\n      \"hours\": 1,\n      \"price\": 10000\n    },\n    {\n      \"hours\": 2,\n      \"price\": 15000\n    },\n    {\n      \"hours\": 3,\n      \"price\": 20000\n    },\n    {\n      \"hours\": 4,\n      \"price\": 30000\n    },\n    {\n      \"hours\": 5,\n      \"price\": 35000\n    },\n    {\n      \"hours\": 6,\n      \"price\": 40000\n    }\n  ],\n  \"currency\": \"MMK\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1515,7 +1515,7 @@
     },
     {
       "name": "04 Physical rooms and closures",
-      "description": "Physical-room mode is required. Enabling hourly does not change OTA flags. All overlaps include the package cleaning buffer. Closing hourly sales does not close OTA/PMS sales.",
+      "description": "Hourly uses explicit physical rooms, independently of OTA inventory_mode (both room_type_count and physical_room are supported). Enabling hourly does not change OTA flags or count allotments. Physical-room conflicts still include the cleaning buffer. Closing hourly sales does not close OTA/PMS sales.",
       "item": [
         {
           "name": "Select existing physical rooms",
@@ -3265,7 +3265,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Time-Slot Package A\",\n      \"currency\": \"MMK\",\n      \"is_active\": true,\n      \"cleaning_minutes\": 30,\n      \"room_types\": [\n        {\n          \"id\": 2292,\n          \"name\": \"Standard Double Room\"\n        }\n      ],\n      \"rates\": [\n        {\n          \"id\": 3,\n          \"package_id\": 1,\n          \"kind\": \"hourly\",\n          \"available_24_hours\": false,\n          \"start_time\": \"08:00:00\",\n          \"end_time\": \"17:00:00\",\n          \"currency\": \"MMK\",\n          \"price\": null,\n          \"breakfast_included\": false,\n          \"prices\": [\n            {\n              \"hours\": 1,\n              \"price\": 10000\n            },\n            {\n              \"hours\": 2,\n              \"price\": 15000\n            },\n            {\n              \"hours\": 3,\n              \"price\": 20000\n            },\n            {\n              \"hours\": 4,\n              \"price\": 30000\n            },\n            {\n              \"hours\": 5,\n              \"price\": 35000\n            },\n            {\n              \"hours\": 6,\n              \"price\": 40000\n            }\n          ]\n        }\n      ],\n      \"created_at\": \"2026-12-18T08:00:00+06:30\",\n      \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n    }\n  ],\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Time Slot Package A\",\n      \"is_active\": true,\n      \"cleaning_minutes\": 30,\n      \"room_types\": [\n        {\n          \"id\": 2292,\n          \"name\": \"Standard Double Room\"\n        }\n      ],\n      \"rates\": [\n        {\n          \"id\": 3,\n          \"package_id\": 1,\n          \"kind\": \"hourly\",\n          \"available_24_hours\": false,\n          \"start_time\": \"08:00:00\",\n          \"end_time\": \"17:00:00\",\n          \"currency\": \"MMK\",\n          \"price\": null,\n          \"breakfast_included\": false,\n          \"prices\": [\n            {\n              \"hours\": 1,\n              \"price\": 10000\n            },\n            {\n              \"hours\": 2,\n              \"price\": 15000\n            },\n            {\n              \"hours\": 3,\n              \"price\": 20000\n            },\n            {\n              \"hours\": 4,\n              \"price\": 30000\n            },\n            {\n              \"hours\": 5,\n              \"price\": 35000\n            },\n            {\n              \"hours\": 6,\n              \"price\": 40000\n            }\n          ]\n        }\n      ],\n      \"created_at\": \"2026-12-18T08:00:00+06:30\",\n      \"updated_at\": \"2026-12-18T08:00:00+06:30\"\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         },

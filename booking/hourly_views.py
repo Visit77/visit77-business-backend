@@ -62,12 +62,8 @@ class PackagesView(AdminHourlyView):
         if pk is not None:
             raise MethodNotAllowed(request.method)
         hotel = self.hotel(request)
-        if hotel.inventory_mode != 'physical_room':
-            raise ValidationError('Hourly stays require physical-room inventory mode.')
-        serializer = PackageSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save(hotel=hotel)
-        return success(serializer.data, status=201)
+        package = HourlyPackage.objects.create(hotel=hotel)
+        return success(PackageSerializer(package).data, status=201)
 
     @transaction.atomic
     def patch(self, request, pk=None):
@@ -84,6 +80,8 @@ class PackagesView(AdminHourlyView):
         if pk is None:
             raise MethodNotAllowed(request.method)
         package = get_object_or_404(HourlyPackage.objects.select_for_update(), pk=pk, hotel=self.hotel(request))
+        if package.room_type_links.exists() or package.rates.exists():
+            raise ValidationError('Only empty packages can be deleted. Remove all room types and day/night/hourly rates first.')
         if package.stays.exists():
             raise ValidationError('Package has bookings. Set is_active=false instead.')
         if HourlyRoom.objects.filter(physical_room__room_type__hourly_package_link__package=package, is_active=True).exists():
@@ -101,7 +99,7 @@ class PackageRoomTypesView(AdminHourlyView):
     def put(self, request, pk):
         hotel = self.hotel(request)
         Hotel.objects.select_for_update().get(pk=hotel.pk)
-        p = get_object_or_404(HourlyPackage, pk=pk, hotel=hotel)
+        p = get_object_or_404(HourlyPackage.objects.select_for_update(), pk=pk, hotel=hotel)
         field = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=True)
         ids = field.run_validation(request.data.get('room_type_ids'))
         if len(ids) != len(set(ids)) or RoomType.objects.filter(pk__in=ids, hotel=hotel, core_active=True).count() != len(ids):
@@ -194,8 +192,6 @@ class RoomsView(AdminHourlyView):
             raise MethodNotAllowed(request.method)
         hotel = self.hotel(request)
         Hotel.objects.select_for_update().get(pk=hotel.pk)
-        if hotel.inventory_mode != 'physical_room':
-            raise ValidationError('Hourly stays require physical-room inventory mode.')
         ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False).run_validation(request.data.get('physical_room_ids'))
         rooms = list(PhysicalRoom.objects.select_for_update().filter(pk__in=ids, hotel=hotel, is_active=True,
             room_type__hourly_package_link__package__hotel=hotel))
@@ -481,7 +477,7 @@ class NotificationsView(AdminHourlyView):
 
 
 def require_public_hotel(hotel_id):
-    hotel = get_object_or_404(Hotel, pk=hotel_id, is_active=True, inventory_mode='physical_room')
+    hotel = get_object_or_404(Hotel, pk=hotel_id, is_active=True)
     if not hotel.public_booking_enabled:
         raise PermissionDenied('Online booking is unavailable for this hotel.')
     return hotel

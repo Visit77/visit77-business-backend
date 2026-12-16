@@ -1,12 +1,12 @@
 """Hourly configuration and timestamp reservations; physical rooms are shared with OTA/PMS."""
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 
 
 class HourlyPackage(models.Model):
     hotel = models.ForeignKey('booking.Hotel', on_delete=models.PROTECT, related_name='hourly_packages')
-    name = models.CharField(max_length=120)
-    currency = models.CharField(max_length=3, default='MMK')
+    sequence_number = models.PositiveIntegerField(default=0, editable=False)
+    name = models.CharField(max_length=120, editable=False)
     is_active = models.BooleanField(default=True)
     cleaning_minutes = models.PositiveSmallIntegerField(default=30)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -14,6 +14,21 @@ class HourlyPackage(models.Model):
 
     class Meta:
         ordering = ['id']
+        constraints = [models.UniqueConstraint(fields=['hotel', 'sequence_number'], name='hourly_unique_package_sequence')]
+
+    def save(self, *args, **kwargs):
+        from booking.models import Hotel
+        from booking.hourly_packages import package_name
+        with transaction.atomic():
+            if self._state.adding:
+                hotel = Hotel.objects.select_for_update().get(pk=self.hotel_id)
+                self.sequence_number = hotel.hourly_package_sequence + 1
+                hotel.hourly_package_sequence = self.sequence_number
+                hotel.save(update_fields=['hourly_package_sequence'])
+            self.name = package_name(self.sequence_number)
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = set(kwargs['update_fields']) | {'name'}
+            return super().save(*args, **kwargs)
 
 
 class HourlyPackageRoomType(models.Model):
@@ -29,6 +44,7 @@ class HourlyRate(models.Model):
 
     package = models.ForeignKey(HourlyPackage, on_delete=models.CASCADE, related_name='rates')
     kind = models.CharField(max_length=10, choices=Kind.choices)
+    currency = models.CharField(max_length=3, default='MMK')
     available_24_hours = models.BooleanField(default=False)
     start_time = models.TimeField(null=True, blank=True)
     end_time = models.TimeField(null=True, blank=True)

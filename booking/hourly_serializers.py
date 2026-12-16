@@ -24,12 +24,8 @@ class PackageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = HourlyPackage
-        fields = ['id', 'name', 'currency', 'is_active', 'cleaning_minutes', 'room_types', 'rates', 'created_at', 'updated_at']
-
-    def validate_currency(self, value):
-        if value != 'MMK':
-            raise serializers.ValidationError('Hourly checkout currently supports MMK.')
-        return value
+        fields = ['id', 'name', 'is_active', 'cleaning_minutes', 'room_types', 'rates', 'created_at', 'updated_at']
+        read_only_fields = ['name']
 
     def validate_cleaning_minutes(self, value):
         if value > 1440:
@@ -50,7 +46,7 @@ class DurationPriceSerializer(serializers.Serializer):
 
 class RateSerializer(serializers.ModelSerializer):
     package_id = serializers.IntegerField(read_only=True)
-    currency = serializers.CharField(source='package.currency', read_only=True)
+    currency = serializers.ChoiceField(choices=['MMK'])
     prices = DurationPriceSerializer(many=True, required=False)
 
     class Meta:

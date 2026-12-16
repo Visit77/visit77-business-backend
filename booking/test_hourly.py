@@ -44,7 +44,7 @@ class HourlyTests(TestCase):
 
     def test_rate_six_total_prices_response(self):
         self.rate.delete()
-        payload={'available_24_hours':False,'start_time':'08:00','end_time':'17:00',
+        payload={'currency':'MMK','available_24_hours':False,'start_time':'08:00','end_time':'17:00',
             'prices':[{'hours':n,'price':n*10000} for n in range(1,7)]}
         response=self.post(f'packages/{self.package.pk}/hourly-rates/',payload)
         self.assertEqual(response.status_code,201,response.data)
@@ -58,16 +58,16 @@ class HourlyTests(TestCase):
 
     def test_all_day_exclusive_and_duration_validation(self):
         path=f'packages/{self.package.pk}/hourly-rates/'
-        self.assertEqual(self.post(path,{'available_24_hours':True,'prices':[{'hours':1,'price':1}]}).status_code,400)
+        self.assertEqual(self.post(path,{'currency':'MMK','available_24_hours':True,'prices':[{'hours':1,'price':1}]}).status_code,400)
         self.rate.delete()
         for prices in [[],[{'hours':7,'price':10}],[{'hours':1,'price':10},{'hours':1,'price':20}], [{'hours':1,'price':0}]]:
-            self.assertEqual(self.post(path,{'available_24_hours':True,'prices':prices}).status_code,400)
+            self.assertEqual(self.post(path,{'currency':'MMK','available_24_hours':True,'prices':prices}).status_code,400)
 
     def test_fixed_rates_and_night_crosses_midnight(self):
-        response=self.post(f'packages/{self.package.pk}/day-rate/',{'start_time':'08:00','end_time':'17:00','price':50000})
+        response=self.post(f'packages/{self.package.pk}/day-rate/',{'currency':'MMK','start_time':'08:00','end_time':'17:00','price':50000})
         self.assertEqual(response.status_code,201,response.data)
-        self.assertEqual(self.post(f'packages/{self.package.pk}/night-rate/',{'start_time':'16:00','end_time':'07:00','price':60000}).status_code,400)
-        response=self.post(f'packages/{self.package.pk}/night-rate/',{'start_time':'19:00','end_time':'07:00','price':60000,'breakfast_included':True})
+        self.assertEqual(self.post(f'packages/{self.package.pk}/night-rate/',{'currency':'MMK','start_time':'16:00','end_time':'07:00','price':60000}).status_code,400)
+        response=self.post(f'packages/{self.package.pk}/night-rate/',{'currency':'MMK','start_time':'19:00','end_time':'07:00','price':60000,'breakfast_included':True})
         self.assertEqual(response.status_code,201,response.data)
         response=self.post('estimate/',dict(self.payload,rate_type='night',start_at=self.start.replace(hour=19).isoformat()))
         self.assertEqual(response.status_code,200,response.data)
@@ -172,14 +172,14 @@ class HourlyTests(TestCase):
         self.overnight(quantity=2)
         self.assertEqual(self.post('estimate/',dict(self.payload,start_at=self.start.replace(hour=14).isoformat())).status_code,400)
 
-    def test_auth_tenant_scope_and_physical_only(self):
+    def test_auth_tenant_scope_and_ota_count_mode_independence(self):
         self.assertEqual(self.client.get(self.base+'packages/').status_code,403)
         self.assertEqual(self.client.get(self.base+'packages/',HTTP_X_BOOKING_ADMIN_KEY='hourly-key').status_code,403)
         other=Hotel.objects.create(core_business_id=88,name='Other')
         headers=dict(self.headers,HTTP_X_BOOKING_BUSINESS_ID='88')
         self.assertEqual(self.client.get(self.base+f'packages/{self.package.pk}/',**headers).status_code,404)
         self.hotel.inventory_mode='room_type_count';self.hotel.save()
-        self.assertEqual(self.post('estimate/',self.payload).status_code,400)
+        self.assertEqual(self.post('estimate/',self.payload).status_code,200)
 
     def test_room_type_unique_package_and_public_ids(self):
         other=HourlyPackage.objects.create(hotel=self.hotel,name='B')
@@ -188,7 +188,8 @@ class HourlyTests(TestCase):
         self.assertEqual(self.post('estimate/',dict(self.payload,package_id=999999)).status_code,400)
         response=self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.pk}/packages/')
         self.assertEqual(response.status_code,200,response.data)
-        self.assertEqual(response.data['data'][0]['room_types'][0]['id'],self.room_type.pk)
+        selected=next(row for row in response.data['data'] if row['id']==self.package.pk)
+        self.assertEqual(selected['room_types'][0]['id'],self.room_type.pk)
 
     def test_idempotency_pagination_and_cancel(self):
         first=self.post('bookings/',self.payload,HTTP_IDEMPOTENCY_KEY='hourly-unique')
@@ -285,3 +286,52 @@ class HourlyTests(TestCase):
             from booking.hourly_services import available_rooms
             available,unassigned=available_rooms(self.room_type,now,now+timedelta(hours=1))
             self.assertIn(self.rooms[0].pk,[r.pk for r in available])
+
+
+    def test_rate_currency_is_required_on_creation_and_used_for_estimate(self):
+        self.rate.delete()
+        path=f'packages/{self.package.pk}/hourly-rates/'
+        payload={'available_24_hours':True,'prices':[{'hours':3,'price':20000}]}
+        self.assertEqual(self.post(path,payload).status_code,400)
+        response=self.post(path,dict(payload,currency='MMK'))
+        self.assertEqual(response.status_code,201,response.data)
+        self.assertEqual(response.data['data']['currency'],'MMK')
+        response=self.post('estimate/',dict(self.payload,hourly_rate_id=response.data['data']['id']))
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['data']['currency'],'MMK')
+        self.assertEqual(response.data['data']['grand_total'],20000)
+
+
+    def test_count_mode_setup_public_booking_and_payment_do_not_change_ota_inventory(self):
+        from booking.models import DailyInventory
+        self.hotel.inventory_mode='room_type_count';self.hotel.save()
+        self.assertEqual(self.post('packages/',{}).status_code,201)
+        HourlyRoom.objects.filter(physical_room__hotel=self.hotel).update(is_active=False)
+        self.assertEqual(self.post('rooms/',{'physical_room_ids':[r.pk for r in self.rooms]}).status_code,201)
+        row=DailyInventory.objects.create(room_type=self.room_type,stay_date=self.day,total_rooms=10,held_rooms=2,reserved_rooms=3)
+        response=self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.pk}/packages/')
+        self.assertEqual(response.status_code,200,response.data)
+        response=self.client.post('/api/v1/public/hourly/estimate/',self.payload,format='json')
+        self.assertEqual(response.status_code,200,response.data)
+        response=self.client.post('/api/v1/public/hourly/bookings/',self.payload,format='json')
+        self.assertEqual(response.status_code,201,response.data)
+        bid=response.data['data']['id']
+        booking=Booking.objects.get(pk=bid)
+        self.assertEqual(booking.inventory_mode,'physical_room')
+        self.assertEqual(booking.source,'hourly')
+        self.assertEqual(self.post(f'bookings/{bid}/payments/',{'amount':30000}).status_code,200)
+        self.assertEqual(self.post(f'bookings/{bid}/cancel/',{}).status_code,200)
+        row.refresh_from_db()
+        self.assertEqual((row.total_rooms,row.held_rooms,row.reserved_rooms),(10,2,3))
+        self.hotel.refresh_from_db()
+        self.assertEqual(self.hotel.inventory_mode,'room_type_count')
+
+    def test_count_allotment_does_not_block_hourly_but_pms_physical_assignment_does(self):
+        self.hotel.inventory_mode='room_type_count';self.hotel.save()
+        booking,br=self.overnight(quantity=10)
+        booking.source='ota';booking.inventory_mode='room_type_count';booking.save()
+        data=dict(self.payload,quantity=2,start_at=self.start.replace(hour=14).isoformat())
+        self.assertEqual(self.post('estimate/',data).status_code,200)
+        pms,pms_room=self.overnight()
+        RoomAssignment.objects.create(booking_room=pms_room,physical_room=self.rooms[0])
+        self.assertEqual(self.post('estimate/',data).status_code,400)

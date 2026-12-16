@@ -11,7 +11,7 @@ Deploy the Booking service and run:
 python manage.py migrate
 ```
 
-Migrations 0094 and 0095 add hourly configuration, timestamp reservations and notifications. No Core migration is required. The existing Core AYA checkout and verified payment callback integration is reused. Keep the existing pending-booking expiry task running; hourly availability ignores elapsed holds immediately, and hourly booking reads also persist expiry without waiting for that task.
+Migrations 0094 and 0095 add hourly configuration, timestamp reservations and notifications. Migration 0096 adds automatic package names and defaults for existing hotels. Migration 0097 moves currency from packages onto each rate, preserving existing rate currencies. Existing package IDs/configurations are retained; their names are reassigned in ID order. No Core migration is required. The existing Core AYA checkout and verified payment callback integration is reused. Keep the existing pending-booking expiry task running; hourly availability ignores elapsed holds immediately, and hourly booking reads also persist expiry without waiting for that task.
 
 ## Authentication and IDs
 
@@ -28,14 +28,14 @@ Body requests use `Content-Type: application/json`. This API does not accept mul
 
 ## Setup order
 
-1. Hotel inventory mode must be `physical_room`. Configure physical rooms in Core and sync them first. Count-only OTA inventory cannot be used for hourly bookings.
-2. Create a package.
+1. Configure physical rooms in Core and sync them first. Hourly setup uses explicit physical room IDs independently of the hotel OTA inventory_mode. Both room_type_count and physical_room OTA modes support hourly packages, rooms, estimates and bookings. No OTA mode change is needed.
+2. Each hotel already has empty Time Slot Package A and B. Configure either, or create an additional package (C).
 3. Replace its room-type selection.
 4. Create its day/night/hourly rates as needed.
 5. Enable specific physical rooms for hourly sales.
 6. Estimate, create a booking, then record a payment or start AYA checkout.
 
-A room type belongs to one hourly package. All room types in the package share its prices. Physical rooms retain their existing OTA flags and may participate in both OTA and hourly sales.
+A room type belongs to one hourly package. All room types in the package share its configured rates and each selected rate supplies its currency. Physical rooms retain their existing OTA flags and may participate in both OTA and hourly sales.
 
 ## Package configuration
 
@@ -44,15 +44,16 @@ POST /api/v1/admin/hourly/packages/
 ```
 
 ```json
-{
-  "name": "Time-Slot Package A",
-  "currency": "MMK",
-  "cleaning_minutes": 30,
-  "is_active": true
-}
+{}
 ```
 
-Current currency support is MMK, with positive whole-kyat prices. Cleaning buffer defaults to 30 minutes and can be 0–1440 minutes. A booking freezes its selected rate, amount, breakfast flag and cleaning buffer. Later configuration changes do not reprice or shorten existing bookings.
+Package creation takes no fields: send `{}` or an empty body. Configure cleaning_minutes/is_active later with PATCH if needed. Currency is supplied on each rate, and is no longer a package field.
+
+`name` is generated and read-only. A new hotel gets **Time Slot Package A** and **Time Slot Package B**, both empty. POST creates **Time Slot Package C**, then D, E, etc. After Z the sequence is AA, BB, CC … ZZ, then AAA, BBB … . A persistent per-hotel counter ensures deletion never reuses an old name. For example, delete A and POST again: the next name is C. Deleting a default package does not recreate it on reads or hotel updates.
+
+A package may be deleted only when it has **no room types and no day/night/hourly rates**. Historical bookings also prevent deletion. Remove its configuration first or deactivate it. `name` in older client requests is ignored; the response always contains the generated name.
+
+Currency is required when creating a Day/Night/Hourly rate and optional on PATCH. Current currency support remains MMK, with positive whole-kyat prices. Estimate and booking use the selected rate currency, which is frozen on the booking. Cleaning buffer defaults to 30 minutes and can be 0–1440 minutes. A booking freezes its selected rate, amount, breakfast flag and cleaning buffer. Later configuration changes do not reprice or shorten existing bookings.
 
 ```http
 PUT /api/v1/admin/hourly/packages/1/room-types/
@@ -73,7 +74,7 @@ POST /api/v1/admin/hourly/packages/1/day-rate/
 ```
 
 ```json
-{"start_time": "08:00", "end_time": "17:00", "price": 50000}
+{"currency": "MMK", "start_time": "08:00", "end_time": "17:00", "price": 50000}
 ```
 
 ```http
@@ -82,6 +83,7 @@ POST /api/v1/admin/hourly/packages/1/night-rate/
 
 ```json
 {
+  "currency": "MMK",
   "start_time": "19:00",
   "end_time": "07:00",
   "price": 60000,
@@ -101,6 +103,7 @@ POST /api/v1/admin/hourly/packages/1/hourly-rates/
 
 ```json
 {
+  "currency": "MMK",
   "available_24_hours": false,
   "start_time": "08:00",
   "end_time": "17:00",
@@ -145,6 +148,7 @@ The response data is:
 
 ```json
 {
+  "currency": "MMK",
   "available_24_hours": true,
   "start_time": null,
   "end_time": null,

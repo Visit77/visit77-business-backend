@@ -87,8 +87,6 @@ def quote(data, *, lock=False):
         raise ValidationError('Selected hourly package or room type is unavailable.')
     if not room_type.core_active:
         raise ValidationError('Room type is inactive.')
-    if package.hotel.inventory_mode != Hotel.InventoryMode.PHYSICAL_ROOM:
-        raise ValidationError('Hourly stays require physical-room inventory mode.')
     kind = data['rate_type']
     rates = package.rates.filter(kind=kind)
     if kind == 'hourly':
@@ -136,7 +134,7 @@ def quote(data, *, lock=False):
         'rate_type': kind, 'hourly_rate_id': rate.pk if kind == 'hourly' else None,
         'start_at': start.isoformat(), 'end_at': end.isoformat(), 'blocked_until': blocked_until.isoformat(),
         'duration_hours': (end - start).total_seconds() / 3600, 'quantity': data['quantity'],
-        'available_room_count': capacity, 'cleaning_minutes': package.cleaning_minutes, 'currency': package.currency, 'unit_price': price,
+        'available_room_count': capacity, 'cleaning_minutes': package.cleaning_minutes, 'currency': rate.currency, 'unit_price': price,
         'room_total': price * data['quantity'], 'tax_total': Decimal('0'),
         'grand_total': price * data['quantity'], 'breakfast_included': rate.breakfast_included}
     return payload, package, rate, room_type, selected
@@ -156,7 +154,7 @@ def create_stay(data, idempotency_key=None):
     local_end = end.astimezone(ZoneInfo(hotel.timezone)).date()
     booking = Booking.objects.create(hotel=hotel, source='hourly', inventory_mode='physical_room',
         reference='HR-' + uuid.uuid4().hex[:20], check_in=local_start,
-        check_out=max(local_end, local_start + timedelta(days=1)), currency=package.currency,
+        check_out=max(local_end, local_start + timedelta(days=1)), currency=rate.currency,
         contact_name=data['contact_name'], contact_phone=data['contact_phone'], contact_email=data.get('contact_email', ''),
         special_request=data.get('special_request', ''), room_total=payload['room_total'], grand_total=payload['grand_total'],
         hold_expires_at=min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES), start), idempotency_key=idempotency_key)
