@@ -18,6 +18,10 @@ def backfill_packages(apps, schema_editor):
             else:
                 Package.objects.using(db).create(hotel_id=hotel.pk, sequence_number=number, name=name)
         Hotel.objects.using(db).filter(pk=hotel.pk).update(hourly_package_sequence=count)
+    # PostgreSQL defers new packages' FK checks. Drain them before the
+    # following ALTER TABLE adds the unique constraint, retaining atomicity.
+    if schema_editor.connection.vendor == 'postgresql':
+        schema_editor.execute('SET CONSTRAINTS ALL IMMEDIATE')
 
 
 class Migration(migrations.Migration):
