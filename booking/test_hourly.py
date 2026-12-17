@@ -462,3 +462,63 @@ class HourlyTests(TestCase):
         self.assertEqual(self.client.put(url,{'selected_room_type_ids':[foreign.pk]},format='json',**self.headers).status_code,400)
         self.assertEqual(self.client.put(self.base+f'room-types/?package_id={other_hotel.hourly_packages.first().pk}',
             {'selected_room_type_ids':[free.pk]},format='json',**self.headers).status_code,404)
+
+    def test_room_quantity_groups_package_types_with_zero_rooms_and_unique_counts(self):
+        zero=RoomType.objects.create(hotel=self.hotel,core_room_type_id=20,name='Empty type')
+        HourlyPackageRoomType.objects.create(package=self.package,room_type=zero)
+        unlinked=RoomType.objects.create(hotel=self.hotel,core_room_type_id=21,name='Not in any package')
+        room=PhysicalRoom.objects.create(hotel=self.hotel,room_type=unlinked,room_number='X1')
+        HourlyRoom.objects.create(physical_room=room)
+        self.book(quantity=2) # One booking spanning two physical rooms must count once.
+        canceled=self.book(start_at=(self.start+timedelta(days=1)).isoformat())
+        Booking.objects.filter(pk=canceled.booking_id).update(status='canceled')
+        expired=self.book(start_at=(self.start+timedelta(days=2)).isoformat())
+        Booking.objects.filter(pk=expired.booking_id).update(hold_expires_at=timezone.now()-timedelta(minutes=1))
+        now=timezone.now()
+        for _ in range(2):
+            HourlyClosure.objects.create(physical_room=self.rooms[0],start_at=now-timedelta(minutes=1),end_at=now+timedelta(minutes=20))
+        HourlyClosure.objects.create(physical_room=self.rooms[1],start_at=now+timedelta(hours=1),end_at=now+timedelta(hours=2))
+        response=self.client.get(self.base+'room-quantity/',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        data=response.data['data']
+        self.assertEqual(response.data['count'],2)
+        self.assertEqual((data['total_hourly_room_count'],data['total_closed_room_count'],data['total_booking_count']),(2,1,1))
+        types={r['id']:r for r in data['room_types']}
+        self.assertEqual(set(types),{zero.pk,self.room_type.pk})
+        self.assertEqual(types[zero.pk]['rooms'],[])
+        self.assertEqual((types[zero.pk]['hourly_room_count'],types[zero.pk]['closed_room_count'],types[zero.pk]['booking_count']),(0,0,0))
+        card=types[self.room_type.pk]
+        self.assertEqual((card['hourly_room_count'],card['closed_room_count'],card['booking_count']),(2,1,1))
+        self.assertEqual({r['id'] for r in card['rooms']},{r.pk for r in self.rooms})
+        self.assertTrue(all(r['booking_count']==1 for r in card['rooms']))
+
+    def test_room_quantity_scopes_filters_and_keeps_zero_card_after_room_removal(self):
+        HourlyRoom.objects.filter(physical_room__hotel=self.hotel).update(is_active=False)
+        url=self.base+f'room-quantity/?package_id={self.package.pk}&room_type_id={self.room_type.pk}'
+        response=self.client.get(url,**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['data']['total_hourly_room_count'],0)
+        self.assertEqual(len(response.data['data']['room_types']),1)
+        other=Hotel.objects.create(core_business_id=88,name='Other')
+        foreign=other.hourly_packages.first()
+        self.assertEqual(self.client.get(self.base+f'room-quantity/?package_id={foreign.pk}',**self.headers).status_code,404)
+        self.assertEqual(self.client.get(self.base+'room-quantity/?package_id=bad',**self.headers).status_code,400)
+        self.assertEqual(self.client.get(self.base+'room-quantity/').status_code,403)
+        headers=dict(self.headers,HTTP_X_BOOKING_BUSINESS_ID='88')
+        self.assertEqual(self.client.get(self.base+'room-quantity/',**headers).data['data']['room_types'],[])
+        self.hotel.inventory_mode='room_type_count';self.hotel.save()
+        self.assertEqual(self.client.get(url,**self.headers).status_code,200)
+
+    def test_room_quantity_ignores_completed_and_past_confirmed_but_counts_overdue_in_house(self):
+        stay=self.book()
+        Booking.objects.filter(pk=stay.booking_id).update(status='checked_out')
+        response=self.client.get(self.base+'room-quantity/',**self.headers)
+        self.assertEqual(response.data['data']['total_booking_count'],0)
+        stay.start_at=timezone.now()-timedelta(hours=5)
+        stay.end_at=timezone.now()-timedelta(hours=2)
+        stay.blocked_until=timezone.now()-timedelta(hours=1)
+        stay.save()
+        Booking.objects.filter(pk=stay.booking_id).update(status='confirmed')
+        self.assertEqual(self.client.get(self.base+'room-quantity/',**self.headers).data['data']['total_booking_count'],0)
+        Booking.objects.filter(pk=stay.booking_id).update(status='checked_in')
+        self.assertEqual(self.client.get(self.base+'room-quantity/',**self.headers).data['data']['total_booking_count'],1)

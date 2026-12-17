@@ -1,7 +1,7 @@
 # Hourly stay API
 
 Booking-service endpoints under `/api/v1/admin/hourly/` and `/api/v1/public/hourly/`.
-Import **HOURLY_STAY.postman_collection.json**. It contains 61 requests with saved response examples, including the alternate 24-hour rate body.
+Import **HOURLY_STAY.postman_collection.json**. It contains 62 requests with saved response examples, including the alternate 24-hour rate body.
 
 ## Deployment
 
@@ -191,6 +191,26 @@ The response data is:
 
 The full stay must fit inside one selected window. For an 08:00–17:00 window, a 3-hour stay may start no later than 14:00. Cleaning may extend past the sale window, and is still reserved against other bookings.
 
+## Room Quantity screen
+
+```http
+GET /api/v1/admin/hourly/room-quantity/
+GET /api/v1/admin/hourly/room-quantity/?package_id=1
+GET /api/v1/admin/hourly/room-quantity/?room_type_id=2292
+```
+
+This is a separate grouped response for Room Quantity cards. Existing flat rooms/ and room-selection/ endpoints retain their behavior. Response data contains:
+
+- hotel_id, timezone and as_of (the instant used for all counts).
+- total_hourly_room_count: selected, active physical rooms within the matched package room types, including closed rooms.
+- total_closed_room_count: distinct selected physical rooms with an hourly closure active now; overlapping closure records count once. Future closures and operational cleaning/out-of-service statuses are not included in this sales-closure count; operational status is returned on each room.
+- total_booking_count: distinct live hourly stays across the selected rooms. One booking occupying multiple rooms counts once. Includes unexpired pending/waiting holds, future/current confirmed stays, and checked-in stays including overdue guests. Canceled/expired/completed and past confirmed stays are excluded.
+- room_types: every matched package room type, even if no hourly physical rooms have been added. Empty cards contain rooms=[] and all quantities zero.
+
+Each room-type card includes id (Booking room-type ID), core_room_type_id, name, cover_image_url, core_active, package_id, package_name, package_is_active, hourly_room_count, closed_room_count, booking_count and rooms. Nested rooms include physical ID, number, room_type_id, floor, building, operational status, hourly_enabled/is_selected, is_closed and booking_count. Rooms sort by building/floor (G, 1, 2, …), then room number. Types in inactive packages remain visible for administration and carry package_is_active=false.
+
+Optional package_id/room_type_id filters apply to both the cards and header totals. The count wrapper is the number of returned type cards. Both filters are scoped to the header hotel. OTA inventory_mode does not restrict this screen. Postman includes the complete grouped response and a package-filtered example.
+
 ## Physical rooms and closures
 
 ```http
@@ -317,6 +337,7 @@ Cancel endpoints release hourly inventory and do not automatically refund money.
 | GET/POST/PATCH/DELETE | packages/{id}/day-rate/, night-rate/ | Fixed-session rates |
 | GET/POST | packages/{id}/hourly-rates/ | List/create hourly windows |
 | GET/PATCH/DELETE | packages/{id}/hourly-rates/{rate_id}/ | Window detail/update/delete |
+| GET | room-quantity/ | Package room-type cards, nested hourly rooms and totals |
 | GET | room-selection/, rooms/, rooms/{physical_room_id}/ | Existing/enabled physical rooms |
 | PUT | room-selection/ | Save room additions/removals |
 | POST | rooms/ | Enable physical rooms |

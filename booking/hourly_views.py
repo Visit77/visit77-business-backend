@@ -576,3 +576,17 @@ class CorePaymentView(APIView):
             qs = qs.filter(public_token=data['booking_public_token'])
         get_object_or_404(qs)
         return CorePaymentSuccessView().post(request)
+
+
+class RoomQuantityView(AdminHourlyView):
+    def get(self, request):
+        from booking.hourly_room_quantity import room_quantity
+        hotel = self.hotel(request)
+        filters = {}
+        for key, model in [('package_id', HourlyPackage), ('room_type_id', RoomType)]:
+            if key in request.query_params:
+                value = serializers.IntegerField(min_value=1).run_validation(request.query_params[key])
+                get_object_or_404(model, pk=value, hotel=hotel)
+                filters[key] = value
+        data = room_quantity(hotel, **filters)
+        return success(data, extra_dict={'count': len(data['room_types'])})

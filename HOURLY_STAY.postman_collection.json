@@ -1638,6 +1638,80 @@
       "description": "Hourly uses explicit physical rooms, independently of OTA inventory_mode (both room_type_count and physical_room are supported). Enabling hourly does not change OTA flags or count allotments. Physical-room conflicts still include the cleaning buffer. Closing hourly sales does not close OTA/PMS sales.",
       "item": [
         {
+          "name": "Room Quantity - package room types with physical rooms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/room-quantity/",
+            "description": "Room Quantity cards for room types linked to this hotel's hourly packages, including empty types with rooms=[] and zero counts. Nested rooms are active physical rooms enabled for hourly. Optional package_id and room_type_id filters. Total Booking counts distinct active/future hourly bookings (valid holds, confirmed future stays, checked-in including overdue). Canceled, expired and completed stays are excluded. Closed counts distinct hourly closures active now, not future closures. OTA inventory_mode does not affect this endpoint."
+          },
+          "response": [
+            {
+              "name": "200 Room Quantity (including an empty room type)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-quantity/",
+                "description": "Room Quantity cards for room types linked to this hotel's hourly packages, including empty types with rooms=[] and zero counts. Nested rooms are active physical rooms enabled for hourly. Optional package_id and room_type_id filters. Total Booking counts distinct active/future hourly bookings (valid holds, confirmed future stays, checked-in including overdue). Canceled, expired and completed stays are excluded. Closed counts distinct hourly closures active now, not future closures. OTA inventory_mode does not affect this endpoint."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 5,\n    \"timezone\": \"Asia/Yangon\",\n    \"as_of\": \"2026-12-17T16:00:00+06:30\",\n    \"total_hourly_room_count\": 5,\n    \"total_closed_room_count\": 3,\n    \"total_booking_count\": 0,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"core_room_type_id\": 2037,\n        \"name\": \"Standard Double Room\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"package_id\": 1,\n        \"package_name\": \"Time Slot Package A\",\n        \"package_is_active\": true,\n        \"hourly_room_count\": 5,\n        \"closed_room_count\": 3,\n        \"booking_count\": 0,\n        \"rooms\": [\n          {\n            \"id\": 101,\n            \"room_number\": \"S101\",\n            \"room_type_id\": 2292,\n            \"floor\": \"1\",\n            \"building\": \"Main Building\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": false,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 102,\n            \"room_number\": \"S102\",\n            \"room_type_id\": 2292,\n            \"floor\": \"1\",\n            \"building\": \"Main Building\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": true,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 211,\n            \"room_number\": \"S211\",\n            \"room_type_id\": 2292,\n            \"floor\": \"2\",\n            \"building\": \"Main Building\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": true,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 711,\n            \"room_number\": \"S711\",\n            \"room_type_id\": 2292,\n            \"floor\": \"G\",\n            \"building\": \"Bungalow Area 1\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": true,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 715,\n            \"room_number\": \"S715\",\n            \"room_type_id\": 2292,\n            \"floor\": \"G\",\n            \"building\": \"Bungalow Area 1\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": false,\n            \"booking_count\": 0\n          }\n        ]\n      },\n      {\n        \"id\": 2293,\n        \"core_room_type_id\": 2038,\n        \"name\": \"Deluxe Suite Room\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"package_id\": 2,\n        \"package_name\": \"Time Slot Package B\",\n        \"package_is_active\": true,\n        \"hourly_room_count\": 0,\n        \"closed_room_count\": 0,\n        \"booking_count\": 0,\n        \"rooms\": []\n      }\n    ]\n  },\n  \"error\": []\n}"
+            },
+            {
+              "name": "200 Filtered by package",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-quantity/?package_id={{hourly_package_id}}",
+                "description": "Room Quantity cards for room types linked to this hotel's hourly packages, including empty types with rooms=[] and zero counts. Nested rooms are active physical rooms enabled for hourly. Optional package_id and room_type_id filters. Total Booking counts distinct active/future hourly bookings (valid holds, confirmed future stays, checked-in including overdue). Canceled, expired and completed stays are excluded. Closed counts distinct hourly closures active now, not future closures. OTA inventory_mode does not affect this endpoint."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 5,\n    \"timezone\": \"Asia/Yangon\",\n    \"as_of\": \"2026-12-17T16:00:00+06:30\",\n    \"total_hourly_room_count\": 5,\n    \"total_closed_room_count\": 3,\n    \"total_booking_count\": 0,\n    \"room_types\": [\n      {\n        \"id\": 2292,\n        \"core_room_type_id\": 2037,\n        \"name\": \"Standard Double Room\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"package_id\": 1,\n        \"package_name\": \"Time Slot Package A\",\n        \"package_is_active\": true,\n        \"hourly_room_count\": 5,\n        \"closed_room_count\": 3,\n        \"booking_count\": 0,\n        \"rooms\": [\n          {\n            \"id\": 101,\n            \"room_number\": \"S101\",\n            \"room_type_id\": 2292,\n            \"floor\": \"1\",\n            \"building\": \"Main Building\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": false,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 102,\n            \"room_number\": \"S102\",\n            \"room_type_id\": 2292,\n            \"floor\": \"1\",\n            \"building\": \"Main Building\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": true,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 211,\n            \"room_number\": \"S211\",\n            \"room_type_id\": 2292,\n            \"floor\": \"2\",\n            \"building\": \"Main Building\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": true,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 711,\n            \"room_number\": \"S711\",\n            \"room_type_id\": 2292,\n            \"floor\": \"G\",\n            \"building\": \"Bungalow Area 1\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": true,\n            \"booking_count\": 0\n          },\n          {\n            \"id\": 715,\n            \"room_number\": \"S715\",\n            \"room_type_id\": 2292,\n            \"floor\": \"G\",\n            \"building\": \"Bungalow Area 1\",\n            \"status\": \"vacant\",\n            \"hourly_enabled\": true,\n            \"is_selected\": true,\n            \"is_closed\": false,\n            \"booking_count\": 0\n          }\n        ]\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
           "name": "Select existing physical rooms",
           "request": {
             "method": "GET",
