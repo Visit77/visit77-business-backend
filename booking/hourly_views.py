@@ -16,7 +16,7 @@ class APIView(DRFAPIView):
 from booking.models import (Hotel, RoomType, PhysicalRoom, Booking, Payment, HourlyPackage,
     HourlyPackageRoomType, HourlyRate, HourlyRoom, HourlyClosure, HourlyStay)
 from booking.permissions import HasBookingAdminKey
-from booking.hourly_serializers import PackageSerializer, RateSerializer, ClosureSerializer, EstimateSerializer, StayCreateSerializer
+from booking.hourly_serializers import PackageSerializer, RateSerializer, ClosureSerializer, EstimateSerializer, StayCreateSerializer, RoomSelectionUpdateSerializer
 from booking.hourly_services import quote, create_stay, stay_payload, live_stays, available_rooms
 from config.response_formatter import success as formatted_success
 
@@ -88,6 +88,20 @@ class PackagesView(AdminHourlyView):
             raise ValidationError('Remove hourly rooms before deleting this package.')
         package.delete()
         return success({'deleted': True})
+
+
+class RoomTypesView(AdminHourlyView):
+    def get(self, request):
+        hotel = self.hotel(request)
+        package_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('package_id'))
+        package = get_object_or_404(HourlyPackage, pk=package_id, hotel=hotel)
+        selected_ids = set(package.room_type_links.values_list('room_type_id', flat=True))
+        rooms = RoomType.objects.filter(hotel=hotel, core_active=True).filter(
+            Q(hourly_package_link__isnull=True) | Q(hourly_package_link__package=package)
+        ).order_by('name', 'id')
+        return list_response(request, [{'id': room.pk, 'core_room_type_id': room.core_room_type_id,
+            'name': room.name, 'cover_image_url': room.cover_image_url,
+            'is_selected': room.pk in selected_ids} for room in rooms])
 
 
 class PackageRoomTypesView(AdminHourlyView):
@@ -169,17 +183,22 @@ class RatesView(AdminHourlyView):
 
 class RoomsView(AdminHourlyView):
     def get(self, request, pk=None):
-        rooms = PhysicalRoom.objects.filter(hotel=self.hotel(request), is_active=True).select_related('room_type')
-        if request.query_params.get('room_type_id'):
-            rooms = rooms.filter(room_type_id=request.query_params['room_type_id'])
-        if request.resolver_match.url_name != 'hourly-room-selection':
+        hotel = self.hotel(request)
+        rooms = PhysicalRoom.objects.filter(hotel=hotel, is_active=True).select_related('room_type')
+        room_type_id = request.query_params.get('room_type_id')
+        if room_type_id is not None:
+            room_type_id = serializers.IntegerField(min_value=1).run_validation(room_type_id)
+            get_object_or_404(RoomType, pk=room_type_id, hotel=hotel)
+            rooms = rooms.filter(room_type_id=room_type_id)
+        if request.resolver_match.url_name != 'hourly-room-selection' and room_type_id is None:
             rooms = rooms.filter(hourly_config__is_active=True)
+        enabled_ids = set(HourlyRoom.objects.filter(physical_room__in=rooms, is_active=True).values_list('physical_room_id', flat=True))
         now = timezone.now()
         closed = set(HourlyClosure.objects.filter(physical_room__in=rooms, is_active=True, start_at__lte=now).filter(
             Q(end_at__isnull=True) | Q(end_at__gt=now)).values_list('physical_room_id', flat=True))
         rows = [{'id': r.pk, 'room_number': r.room_number, 'room_type_id': r.room_type_id,
             'room_type_name': r.room_type.name, 'floor': r.floor, 'building': r.building, 'status': r.status,
-            'hourly_enabled': HourlyRoom.objects.filter(physical_room=r, is_active=True).exists(),
+            'hourly_enabled': r.pk in enabled_ids, 'is_selected': r.pk in enabled_ids,
             'is_closed': r.pk in closed} for r in rooms]
         if pk is not None:
             get_object_or_404(rooms, pk=pk)
@@ -190,6 +209,8 @@ class RoomsView(AdminHourlyView):
     def post(self, request, pk=None):
         if pk is not None:
             raise MethodNotAllowed(request.method)
+        if 'selected_room_ids' in request.data or 'deselected_room_ids' in request.data:
+            return self.put(request)
         hotel = self.hotel(request)
         Hotel.objects.select_for_update().get(pk=hotel.pk)
         ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False).run_validation(request.data.get('physical_room_ids'))
@@ -202,12 +223,44 @@ class RoomsView(AdminHourlyView):
         return success({'physical_room_ids': ids}, status=201)
 
     @transaction.atomic
+    def put(self, request, pk=None):
+        if pk is not None:
+            raise MethodNotAllowed(request.method)
+        hotel = self.hotel(request)
+        Hotel.objects.select_for_update().get(pk=hotel.pk)
+        serializer = RoomSelectionUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        selected = serializer.validated_data['selected_room_ids']
+        deselected = serializer.validated_data['deselected_room_ids']
+        ids = selected + deselected
+        qs = PhysicalRoom.objects.select_for_update().filter(pk__in=ids, hotel=hotel)
+        if 'room_type_id' in request.query_params:
+            room_type_id = serializers.IntegerField(min_value=1).run_validation(request.query_params['room_type_id'])
+            get_object_or_404(RoomType, pk=room_type_id, hotel=hotel)
+            qs = qs.filter(room_type_id=room_type_id)
+        rooms = list(qs.order_by('id'))
+        if len(rooms) != len(ids):
+            raise ValidationError('All room IDs must belong to this hotel and the selected room type.')
+        eligible_count = PhysicalRoom.objects.filter(pk__in=selected, is_active=True,
+            room_type__hourly_package_link__package__hotel=hotel).count()
+        if eligible_count != len(selected):
+            raise ValidationError('Select active physical rooms whose room types belong to hourly packages.')
+        conflicts = live_stays().filter(reservations__physical_room_id__in=deselected).filter(
+            Q(blocked_until__gt=timezone.now()) | Q(booking__status='checked_in'))
+        if conflicts.exists():
+            raise ValidationError('A room being removed has an active booking or cleaning buffer. No changes were saved.')
+        for room_id in selected:
+            HourlyRoom.objects.update_or_create(physical_room_id=room_id, defaults={'is_active': True})
+        HourlyRoom.objects.filter(physical_room_id__in=deselected).update(is_active=False)
+        return success({'selected_room_ids': selected, 'deselected_room_ids': deselected})
+
+    @transaction.atomic
     def delete(self, request, pk=None):
         if pk is None:
             raise MethodNotAllowed(request.method)
         hotel = self.hotel(request)
         room = get_object_or_404(PhysicalRoom.objects.select_for_update(), pk=pk, hotel=hotel)
-        if live_stays().filter(reservations__physical_room=room, blocked_until__gt=timezone.now()).exists():
+        if live_stays().filter(reservations__physical_room=room).filter(Q(blocked_until__gt=timezone.now()) | Q(booking__status='checked_in')).exists():
             raise ValidationError('Room has an active booking or cleaning buffer.')
         HourlyRoom.objects.filter(physical_room=room).update(is_active=False)
         return success({'removed': True})

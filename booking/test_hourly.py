@@ -356,3 +356,64 @@ class HourlyTests(TestCase):
             response=self.post(path,{'currency':'MMK','available_24_hours':True,
                 'prices':[{'hours':n,'price':n*10000} for n in invalid]})
             self.assertEqual(response.status_code,400,response.data)
+
+
+    def test_room_type_selection_excludes_other_packages_and_preserves_selection(self):
+        other_package=self.hotel.hourly_packages.exclude(pk=self.package.pk).first()
+        other_type=RoomType.objects.create(hotel=self.hotel,core_room_type_id=8,name='Other package room')
+        HourlyPackageRoomType.objects.create(package=other_package,room_type=other_type)
+        free_type=RoomType.objects.create(hotel=self.hotel,core_room_type_id=9,name='Unassigned',booking_enabled=False)
+        RoomType.objects.create(hotel=self.hotel,core_room_type_id=10,name='Inactive',core_active=False)
+        other_hotel=Hotel.objects.create(core_business_id=88,name='Other hotel')
+        RoomType.objects.create(hotel=other_hotel,core_room_type_id=11,name='Foreign room')
+        url=self.base+f'room-types/?package_id={self.package.pk}'
+        response=self.client.get(url,**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        rows={r['id']:r for r in response.data['data']}
+        self.assertEqual(set(rows),{self.room_type.pk,free_type.pk})
+        self.assertTrue(rows[self.room_type.pk]['is_selected'])
+        self.assertFalse(rows[free_type.pk]['is_selected'])
+        response=self.client.put(self.base+f'packages/{self.package.pk}/room-types/',
+            {'room_type_ids':[self.room_type.pk,free_type.pk]},format='json',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertTrue(all(r['is_selected'] for r in self.client.get(url,**self.headers).data['data']))
+        self.assertEqual(self.client.get(self.base+'room-types/',**self.headers).status_code,400)
+        self.assertEqual(self.client.get(self.base+'room-types/?package_id=bad',**self.headers).status_code,400)
+        foreign_package=other_hotel.hourly_packages.first()
+        self.assertEqual(self.client.get(self.base+f'room-types/?package_id={foreign_package.pk}',**self.headers).status_code,404)
+
+    def test_physical_room_flags_and_atomic_add_remove_selection(self):
+        HourlyRoom.objects.filter(physical_room=self.rooms[1]).update(is_active=False)
+        url=self.base+f'rooms/?room_type_id={self.room_type.pk}'
+        response=self.client.get(url,**self.headers)
+        rows={r['id']:r for r in response.data['data']}
+        self.assertEqual(set(rows),{r.pk for r in self.rooms})
+        self.assertTrue(rows[self.rooms[0].pk]['is_selected'])
+        self.assertFalse(rows[self.rooms[1].pk]['is_selected'])
+        payload={'selected_room_ids':[self.rooms[1].pk],'deselected_room_ids':[self.rooms[0].pk]}
+        response=self.client.put(url,payload,format='json',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        rows={r['id']:r for r in self.client.get(url,**self.headers).data['data']}
+        self.assertFalse(rows[self.rooms[0].pk]['hourly_enabled'])
+        self.assertTrue(rows[self.rooms[1].pk]['hourly_enabled'])
+        # Existing list behavior remains enabled-only without a room-type selection.
+        self.assertEqual([r['id'] for r in self.client.get(self.base+'rooms/',**self.headers).data['data']], [self.rooms[1].pk])
+        response=self.client.post(url,{'selected_room_ids':[self.rooms[0].pk], 'deselected_room_ids':[self.rooms[1].pk]},format='json',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+
+    def test_bulk_room_removal_rejects_booked_room_without_partial_additions(self):
+        self.book(physical_room_ids=[self.rooms[0].pk])
+        HourlyRoom.objects.filter(physical_room=self.rooms[1]).update(is_active=False)
+        url=self.base+f'rooms/?room_type_id={self.room_type.pk}'
+        payload={'selected_room_ids':[self.rooms[1].pk],'deselected_room_ids':[self.rooms[0].pk]}
+        response=self.client.put(url,payload,format='json',**self.headers)
+        self.assertEqual(response.status_code,400,response.data)
+        self.assertTrue(HourlyRoom.objects.get(physical_room=self.rooms[0]).is_active)
+        self.assertFalse(HourlyRoom.objects.get(physical_room=self.rooms[1]).is_active)
+        for payload in [{'selected_room_ids':[self.rooms[0].pk]*2},
+            {'selected_room_ids':[self.rooms[0].pk],'deselected_room_ids':[self.rooms[0].pk]},
+            {'selected_room_ids':[999999]},{}]:
+            self.assertEqual(self.client.put(url,payload,format='json',**self.headers).status_code,400)
+        other_type=RoomType.objects.create(hotel=self.hotel,core_room_type_id=55,name='Different type')
+        self.assertEqual(self.client.put(self.base+f'rooms/?room_type_id={other_type.pk}',
+            {'selected_room_ids':[self.rooms[0].pk]},format='json',**self.headers).status_code,400)

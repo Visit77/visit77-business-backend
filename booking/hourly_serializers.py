@@ -162,3 +162,20 @@ class ClosureSerializer(serializers.ModelSerializer):
         if not hasattr(room, 'hourly_config') or not room.hourly_config.is_active:
             raise serializers.ValidationError('Room is not enabled for hourly stays.')
         return attrs
+
+
+class RoomSelectionUpdateSerializer(serializers.Serializer):
+    selected_room_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, default=list)
+    deselected_room_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, default=list)
+
+    def validate(self, attrs):
+        selected, deselected = attrs['selected_room_ids'], attrs['deselected_room_ids']
+        if not selected and not deselected:
+            raise serializers.ValidationError('Provide selected_room_ids or deselected_room_ids.')
+        if len(selected) != len(set(selected)) or len(deselected) != len(set(deselected)):
+            raise serializers.ValidationError('Duplicate room IDs are not allowed.')
+        if set(selected) & set(deselected):
+            raise serializers.ValidationError('A room cannot be selected and deselected in the same request.')
+        if 'physical_room_ids' in self.initial_data:
+            raise serializers.ValidationError('Use selected_room_ids/deselected_room_ids together, or physical_room_ids for add-only requests.')
+        return attrs

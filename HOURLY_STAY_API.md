@@ -1,7 +1,7 @@
 # Hourly stay API
 
 Booking-service endpoints under `/api/v1/admin/hourly/` and `/api/v1/public/hourly/`.
-Import **HOURLY_STAY.postman_collection.json**. It contains 58 requests with saved response examples, including the alternate 24-hour rate body.
+Import **HOURLY_STAY.postman_collection.json**. It contains 60 requests with saved response examples, including the alternate 24-hour rate body.
 
 ## Deployment
 
@@ -54,6 +54,16 @@ Package creation takes no fields: send `{}` or an empty body. Configure cleaning
 A package may be deleted only when it has **no room types and no day/night/hourly rates**. Historical bookings also prevent deletion. Remove its configuration first or deactivate it. `name` in older client requests is ignored; the response always contains the generated name.
 
 Currency is required when creating a Day/Night/Hourly rate and optional on PATCH. Current currency support remains MMK, with positive whole-kyat prices. Estimate and booking use the selected rate currency, which is frozen on the booking. Cleaning buffer defaults to 30 minutes and can be 0–1440 minutes. A booking freezes its selected rate, amount, breakfast flag and cleaning buffer. Later configuration changes do not reprice or shorten existing bookings.
+
+Load the room-type selection before saving:
+
+```http
+GET /api/v1/admin/hourly/room-types/?package_id=1
+```
+
+`package_id` is required and scoped to the header's hotel. The response includes active room types not assigned to any package plus those already in this package. Types assigned to another package are excluded. Each item contains id (Booking ID), core_room_type_id, name, cover_image_url and is_selected. Use is_selected to pre-check existing selections. This selection does not depend on OTA inventory_mode, booking_enabled or OTA room prices.
+
+GET `packages/1/room-types/` continues to return only the saved room-type selection.
 
 ```http
 PUT /api/v1/admin/hourly/packages/1/room-types/
@@ -176,7 +186,23 @@ POST /api/v1/admin/hourly/rooms/
 {"physical_room_ids": [101, 102]}
 ```
 
-GET `rooms/` returns enabled rooms with their room type, room number, floor, building, operational status and current hourly closure flag. DELETE `rooms/{physical_room_id}/` disables hourly sales without deleting the physical room or changing OTA configuration. Active bookings/buffers prevent removal.
+GET `rooms/?room_type_id=2292` returns all active physical rooms of that type, including those not enabled for hourly. Each item has both `is_selected` and `hourly_enabled` (true for currently enabled rooms), plus room number, floor, building, operational status and closure flag. Without room_type_id, GET rooms/ retains its enabled-only behavior.
+
+Save additions and removals in one atomic request:
+
+```http
+PUT /api/v1/admin/hourly/rooms/?room_type_id=2292
+```
+
+```json
+{
+  "selected_room_ids": [101, 102],
+  "deselected_room_ids": [211]
+}
+```
+
+POST also accepts these two lists. selected_room_ids adds/enables rooms; deselected_room_ids removes/disables rooms. IDs not included are unchanged. IDs must belong to the header hotel and, if supplied, the query room type. Both lists must be unique and disjoint, with at least one ID in total. Additions require active rooms with a room type attached to an hourly package. Active bookings (including overdue checked-in stays) and cleaning buffers prevent removal. Any validation failure rolls back the complete request, including additions. Response data echoes the two applied lists. Existing POST physical_room_ids remains add-only.
+ DELETE `rooms/{physical_room_id}/` disables hourly sales without deleting the physical room or changing OTA configuration. Active bookings/buffers prevent removal.
 
 ```http
 POST /api/v1/admin/hourly/closures/

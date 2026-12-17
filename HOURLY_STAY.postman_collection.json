@@ -366,6 +366,53 @@
           ]
         },
         {
+          "name": "Available room types for this package",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/room-types/?package_id={{hourly_package_id}}",
+            "description": "Returns active room types belonging to this hotel that are unassigned or already selected in this package. Excludes types used by every other package, including inactive packages. is_selected=true marks existing selections. Uses Booking room-type IDs; OTA mode and booking_enabled do not restrict this selection. Save the complete selected ID list with PUT packages/{id}/room-types/."
+          },
+          "response": [
+            {
+              "name": "200 Available and currently selected room types",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-types/?package_id={{hourly_package_id}}",
+                "description": "Returns active room types belonging to this hotel that are unassigned or already selected in this package. Excludes types used by every other package, including inactive packages. is_selected=true marks existing selections. Uses Booking room-type IDs; OTA mode and booking_enabled do not restrict this selection. Save the complete selected ID list with PUT packages/{id}/room-types/."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 2292,\n      \"core_room_type_id\": 2037,\n      \"name\": \"Standard Double Room\",\n      \"cover_image_url\": \"\",\n      \"is_selected\": true\n    },\n    {\n      \"id\": 2293,\n      \"core_room_type_id\": 2038,\n      \"name\": \"Standard Family Room\",\n      \"cover_image_url\": \"\",\n      \"is_selected\": false\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
           "name": "Replace package room types",
           "request": {
             "method": "PUT",
@@ -1560,7 +1607,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_closed\": false\n    }\n  ],\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_closed\": false,\n      \"is_selected\": true\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         },
@@ -1638,7 +1685,80 @@
           ]
         },
         {
-          "name": "Enabled hourly rooms",
+          "name": "Add and remove hourly rooms in one request",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
+            "description": "selected_room_ids enables/adds rooms; deselected_room_ids disables/removes rooms. POST also accepts this delta payload. IDs must belong to this hotel and the query room_type_id. Duplicate/overlapping lists and removal of active bookings/buffers are rejected atomically; rooms not listed stay unchanged. physical_room_ids remains supported separately for add-only POST requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}],\n  \"deselected_room_ids\": [102]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Room selection updated",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
+                "description": "selected_room_ids enables/adds rooms; deselected_room_ids disables/removes rooms. POST also accepts this delta payload. IDs must belong to this hotel and the query room_type_id. Duplicate/overlapping lists and removal of active bookings/buffers are rejected atomically; rooms not listed stay unchanged. physical_room_ids remains supported separately for add-only POST requests.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}],\n  \"deselected_room_ids\": [102]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"selected_room_ids\": [\n      101\n    ],\n    \"deselected_room_ids\": [\n      102\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Rooms with current selection flags",
           "request": {
             "method": "GET",
             "header": [
@@ -1652,7 +1772,7 @@
               }
             ],
             "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
-            "description": ""
+            "description": "With room_type_id, returns all active rooms in that type, including unselected rooms. is_selected and hourly_enabled both indicate the saved hourly selection. Without room_type_id the rooms list remains enabled-only."
           },
           "response": [
             {
@@ -1680,7 +1800,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_closed\": false\n    }\n  ],\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double Room\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_closed\": false,\n      \"is_selected\": true\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         },
@@ -1727,7 +1847,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"room_number\": \"S101\",\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"floor\": \"G\",\n    \"building\": \"Main\",\n    \"status\": \"vacant\",\n    \"hourly_enabled\": true,\n    \"is_closed\": false\n  },\n  \"error\": []\n}"
+              "body": "{\n  \"count\": 9,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"room_number\": \"S101\",\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double Room\",\n    \"floor\": \"G\",\n    \"building\": \"Main\",\n    \"status\": \"vacant\",\n    \"hourly_enabled\": true,\n    \"is_closed\": false,\n    \"is_selected\": true\n  },\n  \"error\": []\n}"
             }
           ]
         },

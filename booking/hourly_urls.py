@@ -5,6 +5,7 @@ urlpatterns = [
     path('admin/hourly/packages/', v.PackagesView.as_view()),
     path('admin/hourly/packages/<int:pk>/', v.PackagesView.as_view()),
     path('admin/hourly/packages/<int:pk>/room-types/', v.PackageRoomTypesView.as_view()),
+    path('admin/hourly/room-types/', v.RoomTypesView.as_view()),
     path('admin/hourly/room-selection/', v.RoomsView.as_view(), name='hourly-room-selection'),
     path('admin/hourly/rooms/', v.RoomsView.as_view()),
     path('admin/hourly/rooms/<int:pk>/', v.RoomsView.as_view()),
