@@ -16,7 +16,7 @@ class APIView(DRFAPIView):
 from booking.models import (Hotel, RoomType, PhysicalRoom, Booking, Payment, HourlyPackage,
     HourlyPackageRoomType, HourlyRate, HourlyRoom, HourlyClosure, HourlyStay)
 from booking.permissions import HasBookingAdminKey
-from booking.hourly_serializers import PackageSerializer, RateSerializer, ClosureSerializer, EstimateSerializer, StayCreateSerializer, RoomSelectionUpdateSerializer
+from booking.hourly_serializers import PackageSerializer, RateSerializer, ClosureSerializer, EstimateSerializer, StayCreateSerializer, RoomSelectionUpdateSerializer, RoomTypeSelectionUpdateSerializer
 from booking.hourly_services import quote, create_stay, stay_payload, live_stays, available_rooms
 from config.response_formatter import success as formatted_success
 
@@ -104,6 +104,16 @@ class RoomTypesView(AdminHourlyView):
             'is_selected': room.pk in selected_ids} for room in rooms])
 
 
+    def put(self, request):
+        package_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('package_id'))
+        if not any(key in request.data for key in ['selected_room_type_ids', 'deselected_room_type_ids']):
+            raise ValidationError('Provide selected_room_type_ids or deselected_room_type_ids.')
+        return PackageRoomTypesView().put(request, pk=package_id)
+
+    post = put
+    patch = put
+
+
 class PackageRoomTypesView(AdminHourlyView):
     def get(self, request, pk):
         p = get_object_or_404(HourlyPackage, pk=pk, hotel=self.hotel(request))
@@ -114,18 +124,32 @@ class PackageRoomTypesView(AdminHourlyView):
         hotel = self.hotel(request)
         Hotel.objects.select_for_update().get(pk=hotel.pk)
         p = get_object_or_404(HourlyPackage.objects.select_for_update(), pk=pk, hotel=hotel)
-        field = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=True)
-        ids = field.run_validation(request.data.get('room_type_ids'))
+        delta = any(key in request.data for key in ['selected_room_type_ids', 'deselected_room_type_ids'])
+        if delta:
+            serializer = RoomTypeSelectionUpdateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            ids = serializer.validated_data['selected_room_type_ids']
+            deselected = serializer.validated_data['deselected_room_type_ids']
+            if RoomType.objects.filter(pk__in=ids+deselected, hotel=hotel).count() != len(ids)+len(deselected):
+                raise ValidationError('Every room type must belong to this hotel.')
+            if HourlyPackageRoomType.objects.filter(room_type_id__in=deselected).exclude(package=p).exists():
+                raise ValidationError('Cannot remove a room type belonging to another package.')
+            removed = p.room_type_links.filter(room_type_id__in=deselected)
+        else:
+            field = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=True)
+            ids = field.run_validation(request.data.get('room_type_ids'))
+            removed = p.room_type_links.exclude(room_type_id__in=ids)
         if len(ids) != len(set(ids)) or RoomType.objects.filter(pk__in=ids, hotel=hotel, core_active=True).count() != len(ids):
-            raise ValidationError('room_type_ids must contain unique active room types belonging to this hotel.')
+            raise ValidationError('Selected room types must be unique, active, and belong to this hotel.')
         if HourlyPackageRoomType.objects.filter(room_type_id__in=ids).exclude(package=p).exists():
             raise ValidationError('A room type can belong to only one hourly package.')
-        removed = p.room_type_links.exclude(room_type_id__in=ids)
         if HourlyRoom.objects.filter(physical_room__room_type_id__in=removed.values('room_type_id'), is_active=True).exists():
             raise ValidationError('Remove enabled hourly rooms before removing their room type.')
         removed.delete()
         for room_type_id in ids:
             HourlyPackageRoomType.objects.get_or_create(package=p, room_type_id=room_type_id)
+        if delta:
+            return success({'selected_room_type_ids': ids, 'deselected_room_type_ids': deselected})
         return success(PackageSerializer(p).data['room_types'])
 
     patch = put
@@ -190,8 +214,8 @@ class RoomsView(AdminHourlyView):
             room_type_id = serializers.IntegerField(min_value=1).run_validation(room_type_id)
             get_object_or_404(RoomType, pk=room_type_id, hotel=hotel)
             rooms = rooms.filter(room_type_id=room_type_id)
-        if request.resolver_match.url_name != 'hourly-room-selection' and room_type_id is None:
-            rooms = rooms.filter(hourly_config__is_active=True)
+        if request.resolver_match.url_name != 'hourly-room-selection':
+            rooms = rooms.filter(hourly_config__is_active=True, room_type__hourly_package_link__package__hotel=hotel)
         enabled_ids = set(HourlyRoom.objects.filter(physical_room__in=rooms, is_active=True).values_list('physical_room_id', flat=True))
         now = timezone.now()
         closed = set(HourlyClosure.objects.filter(physical_room__in=rooms, is_active=True, start_at__lte=now).filter(

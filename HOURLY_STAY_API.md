@@ -1,7 +1,7 @@
 # Hourly stay API
 
 Booking-service endpoints under `/api/v1/admin/hourly/` and `/api/v1/public/hourly/`.
-Import **HOURLY_STAY.postman_collection.json**. It contains 60 requests with saved response examples, including the alternate 24-hour rate body.
+Import **HOURLY_STAY.postman_collection.json**. It contains 61 requests with saved response examples, including the alternate 24-hour rate body.
 
 ## Deployment
 
@@ -64,6 +64,22 @@ GET /api/v1/admin/hourly/room-types/?package_id=1
 `package_id` is required and scoped to the header's hotel. The response includes active room types not assigned to any package plus those already in this package. Types assigned to another package are excluded. Each item contains id (Booking ID), core_room_type_id, name, cover_image_url and is_selected. Use is_selected to pre-check existing selections. This selection does not depend on OTA inventory_mode, booking_enabled or OTA room prices.
 
 GET `packages/1/room-types/` continues to return only the saved room-type selection.
+
+Save additions/removals without replacing unlisted selections:
+
+```http
+PUT /api/v1/admin/hourly/room-types/?package_id=1
+```
+
+```json
+{
+  "selected_room_type_ids": [2292],
+  "deselected_room_type_ids": [2293]
+}
+```
+
+POST/PATCH on the same URL also accept this delta body. Package-specific PUT/PATCH `packages/1/room-types/` accepts it too. Added types must be active and belong to the hotel; types assigned to another package cannot be claimed or removed. All IDs must be unique, the two lists disjoint, and at least one list nonempty. Remove enabled hourly physical rooms before detaching a type. Errors reject the whole update without partial additions. Response data echoes the two applied lists. `room_type_ids` replacement remains supported only on the package-specific endpoint and cannot be mixed with delta lists.
+
 
 ```http
 PUT /api/v1/admin/hourly/packages/1/room-types/
@@ -186,12 +202,17 @@ POST /api/v1/admin/hourly/rooms/
 {"physical_room_ids": [101, 102]}
 ```
 
-GET `rooms/?room_type_id=2292` returns all active physical rooms of that type, including those not enabled for hourly. Each item has both `is_selected` and `hourly_enabled` (true for currently enabled rooms), plus room number, floor, building, operational status and closure flag. Without room_type_id, GET rooms/ retains its enabled-only behavior.
+Two GET endpoints serve different screens:
+
+- GET `rooms/?room_type_id=2292` returns only enabled hourly physical rooms whose room types are attached to hourly packages. Omitting room_type_id returns all enabled rooms for the hotel. Use this for the configured room list.
+- GET `room-selection/?room_type_id=2292` returns all active physical rooms of that type, both selected and unselected. Use this for the checkbox selection screen. `is_selected` and `hourly_enabled` identify saved selections.
+
+Both return room number, room type, floor, building, operational status and closure flag. Use GET to load checkbox selections and PUT on the same `room-selection/` endpoint to save them.
 
 Save additions and removals in one atomic request:
 
 ```http
-PUT /api/v1/admin/hourly/rooms/?room_type_id=2292
+PUT /api/v1/admin/hourly/room-selection/?room_type_id=2292
 ```
 
 ```json
@@ -201,7 +222,7 @@ PUT /api/v1/admin/hourly/rooms/?room_type_id=2292
 }
 ```
 
-POST also accepts these two lists. selected_room_ids adds/enables rooms; deselected_room_ids removes/disables rooms. IDs not included are unchanged. IDs must belong to the header hotel and, if supplied, the query room type. Both lists must be unique and disjoint, with at least one ID in total. Additions require active rooms with a room type attached to an hourly package. Active bookings (including overdue checked-in stays) and cleaning buffers prevent removal. Any validation failure rolls back the complete request, including additions. Response data echoes the two applied lists. Existing POST physical_room_ids remains add-only.
+POST also accepts these two lists. Existing PUT/POST rooms/ remains compatible. selected_room_ids adds/enables rooms; deselected_room_ids removes/disables rooms. IDs not included are unchanged. IDs must belong to the header hotel and, if supplied, the query room type. Both lists must be unique and disjoint, with at least one ID in total. Additions require active rooms with a room type attached to an hourly package. Active bookings (including overdue checked-in stays) and cleaning buffers prevent removal. Any validation failure rolls back the complete request, including additions. Response data echoes the two applied lists. Existing POST physical_room_ids remains add-only.
  DELETE `rooms/{physical_room_id}/` disables hourly sales without deleting the physical room or changing OTA configuration. Active bookings/buffers prevent removal.
 
 ```http
@@ -297,6 +318,7 @@ Cancel endpoints release hourly inventory and do not automatically refund money.
 | GET/POST | packages/{id}/hourly-rates/ | List/create hourly windows |
 | GET/PATCH/DELETE | packages/{id}/hourly-rates/{rate_id}/ | Window detail/update/delete |
 | GET | room-selection/, rooms/, rooms/{physical_room_id}/ | Existing/enabled physical rooms |
+| PUT | room-selection/ | Save room additions/removals |
 | POST | rooms/ | Enable physical rooms |
 | DELETE | rooms/{physical_room_id}/ | Disable hourly room |
 | POST | rooms/{physical_room_id}/ready/ | Mark cleaned room ready |

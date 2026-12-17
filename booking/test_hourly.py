@@ -385,18 +385,22 @@ class HourlyTests(TestCase):
     def test_physical_room_flags_and_atomic_add_remove_selection(self):
         HourlyRoom.objects.filter(physical_room=self.rooms[1]).update(is_active=False)
         url=self.base+f'rooms/?room_type_id={self.room_type.pk}'
-        response=self.client.get(url,**self.headers)
+        selection_url=self.base+f'room-selection/?room_type_id={self.room_type.pk}'
+        configured=self.client.get(url,**self.headers)
+        self.assertEqual([r['id'] for r in configured.data['data']], [self.rooms[0].pk])
+        response=self.client.get(selection_url,**self.headers)
         rows={r['id']:r for r in response.data['data']}
         self.assertEqual(set(rows),{r.pk for r in self.rooms})
         self.assertTrue(rows[self.rooms[0].pk]['is_selected'])
         self.assertFalse(rows[self.rooms[1].pk]['is_selected'])
         payload={'selected_room_ids':[self.rooms[1].pk],'deselected_room_ids':[self.rooms[0].pk]}
-        response=self.client.put(url,payload,format='json',**self.headers)
+        response=self.client.put(selection_url,payload,format='json',**self.headers)
         self.assertEqual(response.status_code,200,response.data)
-        rows={r['id']:r for r in self.client.get(url,**self.headers).data['data']}
+        rows={r['id']:r for r in self.client.get(selection_url,**self.headers).data['data']}
         self.assertFalse(rows[self.rooms[0].pk]['hourly_enabled'])
         self.assertTrue(rows[self.rooms[1].pk]['hourly_enabled'])
-        # Existing list behavior remains enabled-only without a room-type selection.
+        # Configured lists remain enabled-only with and without the type filter.
+        self.assertEqual([r['id'] for r in self.client.get(url,**self.headers).data['data']], [self.rooms[1].pk])
         self.assertEqual([r['id'] for r in self.client.get(self.base+'rooms/',**self.headers).data['data']], [self.rooms[1].pk])
         response=self.client.post(url,{'selected_room_ids':[self.rooms[0].pk], 'deselected_room_ids':[self.rooms[1].pk]},format='json',**self.headers)
         self.assertEqual(response.status_code,200,response.data)
@@ -404,7 +408,7 @@ class HourlyTests(TestCase):
     def test_bulk_room_removal_rejects_booked_room_without_partial_additions(self):
         self.book(physical_room_ids=[self.rooms[0].pk])
         HourlyRoom.objects.filter(physical_room=self.rooms[1]).update(is_active=False)
-        url=self.base+f'rooms/?room_type_id={self.room_type.pk}'
+        url=self.base+f'room-selection/?room_type_id={self.room_type.pk}'
         payload={'selected_room_ids':[self.rooms[1].pk],'deselected_room_ids':[self.rooms[0].pk]}
         response=self.client.put(url,payload,format='json',**self.headers)
         self.assertEqual(response.status_code,400,response.data)
@@ -415,5 +419,46 @@ class HourlyTests(TestCase):
             {'selected_room_ids':[999999]},{}]:
             self.assertEqual(self.client.put(url,payload,format='json',**self.headers).status_code,400)
         other_type=RoomType.objects.create(hotel=self.hotel,core_room_type_id=55,name='Different type')
-        self.assertEqual(self.client.put(self.base+f'rooms/?room_type_id={other_type.pk}',
+        self.assertEqual(self.client.put(self.base+f'room-selection/?room_type_id={other_type.pk}',
             {'selected_room_ids':[self.rooms[0].pk]},format='json',**self.headers).status_code,400)
+
+    def test_room_type_delta_add_remove_retains_unlisted_types_and_flags(self):
+        first=RoomType.objects.create(hotel=self.hotel,core_room_type_id=20,name='First')
+        second=RoomType.objects.create(hotel=self.hotel,core_room_type_id=21,name='Second')
+        HourlyPackageRoomType.objects.create(package=self.package,room_type=first)
+        url=self.base+f'room-types/?package_id={self.package.pk}'
+        response=self.client.put(url,{'selected_room_type_ids':[second.pk],'deselected_room_type_ids':[first.pk]},format='json',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(set(self.package.room_type_links.values_list('room_type_id',flat=True)),{self.room_type.pk,second.pk})
+        flags={r['id']:r['is_selected'] for r in self.client.get(url,**self.headers).data['data']}
+        self.assertFalse(flags[first.pk]);self.assertTrue(flags[second.pk]);self.assertTrue(flags[self.room_type.pk])
+        response=self.client.post(url,{'selected_room_type_ids':[first.pk]},format='json',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+        response=self.client.patch(self.base+f'packages/{self.package.pk}/room-types/',
+            {'deselected_room_type_ids':[first.pk]},format='json',**self.headers)
+        self.assertEqual(response.status_code,200,response.data)
+
+    def test_room_type_delta_validation_is_atomic_and_scoped(self):
+        free=RoomType.objects.create(hotel=self.hotel,core_room_type_id=20,name='Free')
+        other=RoomType.objects.create(hotel=self.hotel,core_room_type_id=21,name='Other package')
+        package=self.hotel.hourly_packages.exclude(pk=self.package.pk).first()
+        HourlyPackageRoomType.objects.create(package=package,room_type=other)
+        url=self.base+f'room-types/?package_id={self.package.pk}'
+        for payload in [
+            {'selected_room_type_ids':[free.pk],'deselected_room_type_ids':[self.room_type.pk]}, # enabled physical rooms prevent detaching
+            {'selected_room_type_ids':[other.pk]},
+            {'deselected_room_type_ids':[other.pk]},
+            {'selected_room_type_ids':[free.pk,free.pk]},
+            {'selected_room_type_ids':[free.pk],'deselected_room_type_ids':[free.pk]},
+            {'selected_room_type_ids':[free.pk],'room_type_ids':[]},
+            {'selected_room_type_ids':[999999]},
+            {'selected_room_type_ids':[]},
+        ]:
+            self.assertEqual(self.client.put(url,payload,format='json',**self.headers).status_code,400)
+            self.assertFalse(self.package.room_type_links.filter(room_type=free).exists())
+            self.assertTrue(self.package.room_type_links.filter(room_type=self.room_type).exists())
+        other_hotel=Hotel.objects.create(core_business_id=88,name='Other hotel')
+        foreign=RoomType.objects.create(hotel=other_hotel,core_room_type_id=22,name='Foreign')
+        self.assertEqual(self.client.put(url,{'selected_room_type_ids':[foreign.pk]},format='json',**self.headers).status_code,400)
+        self.assertEqual(self.client.put(self.base+f'room-types/?package_id={other_hotel.hourly_packages.first().pk}',
+            {'selected_room_type_ids':[free.pk]},format='json',**self.headers).status_code,404)

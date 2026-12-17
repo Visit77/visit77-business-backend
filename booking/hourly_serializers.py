@@ -179,3 +179,20 @@ class RoomSelectionUpdateSerializer(serializers.Serializer):
         if 'physical_room_ids' in self.initial_data:
             raise serializers.ValidationError('Use selected_room_ids/deselected_room_ids together, or physical_room_ids for add-only requests.')
         return attrs
+
+
+class RoomTypeSelectionUpdateSerializer(serializers.Serializer):
+    selected_room_type_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, default=list)
+    deselected_room_type_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, default=list)
+
+    def validate(self, attrs):
+        selected, deselected = attrs['selected_room_type_ids'], attrs['deselected_room_type_ids']
+        if not selected and not deselected:
+            raise serializers.ValidationError('Provide selected_room_type_ids or deselected_room_type_ids.')
+        if len(selected) != len(set(selected)) or len(deselected) != len(set(deselected)):
+            raise serializers.ValidationError('Duplicate room type IDs are not allowed.')
+        if set(selected) & set(deselected):
+            raise serializers.ValidationError('A room type cannot be selected and deselected in the same request.')
+        if 'room_type_ids' in self.initial_data:
+            raise serializers.ValidationError('Do not mix room_type_ids with selected/deselected room type lists.')
+        return attrs

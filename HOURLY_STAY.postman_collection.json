@@ -413,6 +413,79 @@
           ]
         },
         {
+          "name": "Add and remove package room types in one request",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/room-types/?package_id={{hourly_package_id}}",
+            "description": "Add/remove room types atomically for this package. Unlisted room types stay unchanged. GET this same URL returns is_selected flags and excludes types in other packages. POST/PATCH also support this payload; the package-specific room-types/ PUT/PATCH accepts it as well. Remove enabled hourly physical rooms before detaching their type. Another package or hotel's room types cannot be removed/claimed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selected_room_type_ids\": [{{room_type_id}}],\n  \"deselected_room_type_ids\": [2293]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 Package room types updated",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-types/?package_id={{hourly_package_id}}",
+                "description": "Add/remove room types atomically for this package. Unlisted room types stay unchanged. GET this same URL returns is_selected flags and excludes types in other packages. POST/PATCH also support this payload; the package-specific room-types/ PUT/PATCH accepts it as well. Remove enabled hourly physical rooms before detaching their type. Another package or hotel's room types cannot be removed/claimed.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"selected_room_type_ids\": [{{room_type_id}}],\n  \"deselected_room_type_ids\": [2293]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"selected_room_type_ids\": [\n      2292\n    ],\n    \"deselected_room_type_ids\": [\n      2293\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
           "name": "Replace package room types",
           "request": {
             "method": "PUT",
@@ -1579,7 +1652,7 @@
               }
             ],
             "url": "{{booking_base_url}}/api/v1/admin/hourly/room-selection/?room_type_id={{room_type_id}}",
-            "description": ""
+            "description": "GET loads checkbox rows with is_selected/hourly_enabled flags. PUT the same room-selection/?room_type_id=... URL to save selected_room_ids and deselected_room_ids. Use rooms/ for the configured enabled-only list."
           },
           "response": [
             {
@@ -1702,8 +1775,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
-            "description": "selected_room_ids enables/adds rooms; deselected_room_ids disables/removes rooms. POST also accepts this delta payload. IDs must belong to this hotel and the query room_type_id. Duplicate/overlapping lists and removal of active bookings/buffers are rejected atomically; rooms not listed stay unchanged. physical_room_ids remains supported separately for add-only POST requests.",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/room-selection/?room_type_id={{room_type_id}}",
+            "description": "Use GET on this same URL for selected/unselected checkbox rows, then PUT to save selected_room_ids and deselected_room_ids atomically. Active bookings/buffers prevent removal. Unlisted rooms stay unchanged. Existing rooms/ save requests remain supported.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}],\n  \"deselected_room_ids\": [102]\n}",
@@ -1733,8 +1806,8 @@
                     "value": "application/json"
                   }
                 ],
-                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
-                "description": "selected_room_ids enables/adds rooms; deselected_room_ids disables/removes rooms. POST also accepts this delta payload. IDs must belong to this hotel and the query room_type_id. Duplicate/overlapping lists and removal of active bookings/buffers are rejected atomically; rooms not listed stay unchanged. physical_room_ids remains supported separately for add-only POST requests.",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/room-selection/?room_type_id={{room_type_id}}",
+                "description": "Use GET on this same URL for selected/unselected checkbox rows, then PUT to save selected_room_ids and deselected_room_ids atomically. Active bookings/buffers prevent removal. Unlisted rooms stay unchanged. Existing rooms/ save requests remain supported.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}],\n  \"deselected_room_ids\": [102]\n}",
@@ -1758,7 +1831,7 @@
           ]
         },
         {
-          "name": "Rooms with current selection flags",
+          "name": "Configured hourly rooms only",
           "request": {
             "method": "GET",
             "header": [
@@ -1772,7 +1845,7 @@
               }
             ],
             "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
-            "description": "With room_type_id, returns all active rooms in that type, including unselected rooms. is_selected and hourly_enabled both indicate the saved hourly selection. Without room_type_id the rooms list remains enabled-only."
+            "description": "Returns only enabled hourly physical rooms within package room types, even with room_type_id. Use room-selection/ to load selected and unselected checkbox rows."
           },
           "response": [
             {
