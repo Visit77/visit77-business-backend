@@ -124,3 +124,19 @@ class HourlyDiscoveryTests(TestCase):
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual(response.data['data']['hourly_business_ids'], expected)
         self.directory.assert_not_called()
+
+    def test_directory_dated_ids_check_real_vacancy_and_validate_selection(self):
+        url = '/api/v1/admin/hourly/hotel-ids/'
+        payload = {'business_ids': [77, 999], 'kinds': ['hourly'], 'search': self.search}
+        headers = {'HTTP_X_BOOKING_ADMIN_KEY': 'hourly-key'}
+        response = self.client.post(url, payload, format='json', **headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['hourly_business_ids'], [77])
+        from booking.models import PhysicalRoom
+        PhysicalRoom.objects.filter(hotel=self.hotel).update(status='occupied')
+        response = self.client.post(url, payload, format='json', **headers)
+        self.assertEqual(response.data['data']['hourly_business_ids'], [])
+        payload['search'] = dict(self.search, duration_hours=7)
+        self.assertEqual(self.client.post(url, payload, format='json', **headers).status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+        self.directory.assert_not_called()

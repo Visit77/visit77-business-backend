@@ -503,3 +503,67 @@ Authenticated users with `is_staff=true` can see those cards. Send the staff Cor
 access token as `Authorization: Bearer ...`; the hourly hotel discovery bridge
 forwards that caller token to Core. No client-side staff query flag is accepted.
 Other directory eligibility and country rules still apply.
+
+
+### Dated hourly availability in Core directory
+
+POST `/blog/directory/?limit=20&offset=1&seed=555`:
+
+```json
+{
+  "category_id": 1,
+  "hourly_available": true,
+  "day": false,
+  "night": false,
+  "hourly": true,
+  "kind": "hourly",
+  "date": "2026-12-25",
+  "start_time": "13:00",
+  "duration_hours": 3,
+  "quantity": 1
+}
+```
+
+With nonempty date/time selection, Core requests Booking's real hourly availability
+before directory ordering/pagination. Only hotels with a matching rate and sufficient
+available physical rooms are returned. Closures, holds, existing bookings and cleaning
+buffers use the same rules as public hourly availability. Search does not hold rooms.
+Date and time are interpreted in each hotel's timezone; times use 24-hour HH:MM.
+Kind must match selected Boolean kind flags; dated search requires one kind.
+Hourly requires date, start_time and duration_hours (1–6); day/night require date
+and use their configured session times (omit hourly time/duration).
+Omitting date/time/duration, or leaving all three empty, retains the date-free service
+catalog. Partially filled selections return 400. Directory response fields, staff test-city
+visibility, country rules and seed remain unchanged. Deploy Core and Booking together.
+
+
+### Single / selected / all hourly room closures
+
+POST `/api/v1/admin/hourly/closures/` with the usual hotel-admin headers:
+
+```json
+{
+  "room_type_id": 2292,
+  "close_all": false,
+  "physical_room_ids": [101, 102],
+  "closure_mode": "scheduled",
+  "start_date": "2026-12-25",
+  "end_date": "2026-12-27",
+  "note": "Maintenance"
+}
+```
+
+- Single room: replace physical_room_ids with `physical_room: 101`.
+- All currently enabled hourly rooms of a type: `close_all: true` plus
+  `room_type_id`, omit physical room IDs. Newly enabled rooms later are unaffected.
+- Close now: `closure_mode: "close_now"`, no dates; immediate and indefinite.
+- Scheduled: both dates required, inclusive, midnight boundaries in hotel timezone.
+- Batch returns 201 with `data` array of closure objects, one ID per physical room.
+- Only active hourly-enabled rooms from the authenticated hotel can be selected.
+  Optional room_type_id also constrains selected rooms. Empty, duplicate, foreign or
+  disabled selections are rejected. Active overlapping closures and live booking /
+  hold / cleaning-buffer conflicts reject the entire batch; no partial changes.
+- GET closures and PATCH/DELETE closures/{id}/ remain supported; DELETE reopens
+  that room's closure. Existing single-room timestamp payloads using
+  physical_room/start_at/end_at remain compatible and return a single object.
+  Hourly closures are independent of OTA inventory mode and OTA sale flags.

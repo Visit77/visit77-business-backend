@@ -330,6 +330,9 @@ class ClosuresView(AdminHourlyView):
     def post(self, request, pk=None):
         if pk is not None:
             raise MethodNotAllowed(request.method)
+        if any(key in request.data for key in ('closure_mode', 'physical_room_ids', 'close_all', 'room_type_id')):
+            from booking.hourly_closures import close_selection
+            return success(close_selection(self.hotel(request), request.data), status=201)
         return self.write(request)
 
     def patch(self, request, pk=None):
@@ -652,9 +655,27 @@ class HourlyHotelIdsView(APIView):
         class Input(serializers.Serializer):
             business_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=5000)
             kinds = serializers.ListField(child=serializers.ChoiceField(choices=['day', 'night', 'hourly']), required=False)
+            search = serializers.DictField(required=False)
         serializer = Input(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        if 'search' in data:
+            from booking.hourly_serializers import AvailabilitySearchSerializer
+            from booking.hourly_search import search
+            raw = dict(data['search'])
+            # Batch scope comes from the trusted integration input, not nested data.
+            raw.pop('core_business_ids', None)
+            selection = AvailabilitySearchSerializer(data=raw)
+            selection.is_valid(raise_exception=True)
+            search_data = selection.validated_data
+            kinds = data.get('kinds', [])
+            if kinds and search_data['kind'] not in kinds:
+                raise ValidationError({'kind': 'Must match the selected stay kinds.'})
+            ids = []
+            for start in range(0, len(data['business_ids']), 200):
+                scope = data['business_ids'][start:start + 200]
+                ids.extend(h['core_business_id'] for h in search(dict(search_data, core_business_ids=scope)))
+            return success({'hourly_business_ids': ids})
         if not data['business_ids']:
             return success({'hourly_business_ids': []})
         from booking.hourly_discovery import discover

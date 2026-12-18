@@ -4122,6 +4122,221 @@
               "body": "{\n  \"count\": 0,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [],\n  \"total_counts\": 0,\n  \"top_list\": [],\n  \"seed\": \"555\"\n}"
             }
           ]
+        },
+        {
+          "name": "Directory available hourly hotels by date and time",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{core_base_url}}/blog/directory/?limit=20&offset=1&seed=555",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": \"{{hotel_category_id}}\",\n  \"hourly_available\": true,\n  \"day\": false,\n  \"night\": false,\n  \"hourly\": true,\n  \"kind\": \"hourly\",\n  \"date\": \"{{stay_date}}\",\n  \"start_time\": \"13:00\",\n  \"duration_hours\": 3,\n  \"quantity\": 1\n}"
+            },
+            "description": "Dated availability: return only eligible hotels with a matching rate and available physical rooms. Hourly requires kind/date/start_time/duration_hours. Day/night use kind/date only. Times are HH:MM in hotel timezone; no reservation is created. All blank date/time/duration keeps date-free discovery. Existing directory seed/staff visibility apply."
+          },
+          "response": [
+            {
+              "name": "200 Directory envelope (empty example)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{core_base_url}}/blog/directory/?limit=20&offset=1&seed=555",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"category_id\": \"{{hotel_category_id}}\",\n  \"hourly_available\": true,\n  \"day\": false,\n  \"night\": false,\n  \"hourly\": true,\n  \"kind\": \"hourly\",\n  \"date\": \"{{stay_date}}\",\n  \"start_time\": \"13:00\",\n  \"duration_hours\": 3,\n  \"quantity\": 1\n}"
+                },
+                "description": "Dated availability: return only eligible hotels with a matching rate and available physical rooms. Hourly requires kind/date/start_time/duration_hours. Day/night use kind/date only. Times are HH:MM in hotel timezone; no reservation is created. All blank date/time/duration keeps date-free discovery. Existing directory seed/staff visibility apply."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [],
+              "body": "{\n  \"count\": 0,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [],\n  \"total_counts\": 0,\n  \"top_list\": [],\n  \"seed\": \"555\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hourly room closure selection",
+      "item": [
+        {
+          "name": "Single room close now",
+          "request": {
+            "method": "POST",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room\": \"{{physical_room_id}}\",\n  \"closure_mode\": \"close_now\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "201 Closed rooms",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room\": \"{{physical_room_id}}\",\n  \"closure_mode\": \"close_now\"\n}"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-25T00:00:00+06:30\",\n      \"end_at\": null,\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Specific rooms scheduled",
+          "request": {
+            "method": "POST",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ],\n  \"close_all\": false,\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{stay_date}}\",\n  \"end_date\": \"{{stay_date}}\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "201 Closed rooms",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ],\n  \"close_all\": false,\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{stay_date}}\",\n  \"end_date\": \"{{stay_date}}\"\n}"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-25T00:00:00+06:30\",\n      \"end_at\": \"2026-12-26T00:00:00+06:30\",\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "All hourly rooms close now",
+          "request": {
+            "method": "POST",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"close_all\": true,\n  \"closure_mode\": \"close_now\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "201 Closed rooms",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"close_all\": true,\n  \"closure_mode\": \"close_now\"\n}"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-25T00:00:00+06:30\",\n      \"end_at\": null,\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ]\n}"
+            }
+          ]
         }
       ]
     }
