@@ -396,13 +396,15 @@ class PublicPackagesView(APIView):
 
 class BookingsView(AdminHourlyView):
     def get(self, request, pk=None):
-        qs = HourlyStay.objects.filter(booking__hotel=self.hotel(request)).select_related('booking', 'room_type')
+        qs = HourlyStay.objects.filter(booking__hotel=self.hotel(request)).select_related('booking', 'room_type').prefetch_related('booking__guests__identity_documents')
         if pk:
             return success(stay_payload(get_object_or_404(qs, booking_id=pk)))
         search = request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(Q(booking__booking_code__icontains=search) | Q(booking__contact_name__icontains=search) |
-                Q(booking__contact_phone__icontains=search) | Q(booking__contact_email__icontains=search))
+                Q(booking__contact_phone__icontains=search) | Q(booking__contact_email__icontains=search) |
+                Q(booking__guests__name__icontains=search) | Q(booking__guests__phone__icontains=search) |
+                Q(booking__guests__email__icontains=search))
         if request.query_params.get('status'):
             qs = qs.filter(booking__status=request.query_params['status'])
         from django.db.models.functions import TruncDate
@@ -554,7 +556,8 @@ class NotificationsView(AdminHourlyView):
 
 
 def require_public_hotel(hotel_id):
-    hotel = get_object_or_404(Hotel, pk=hotel_id, is_active=True)
+    from booking.hourly_public import PUBLIC_HOTEL_PACKAGES
+    hotel = get_object_or_404(Hotel, pk=hotel_id, is_active=True, package__in=PUBLIC_HOTEL_PACKAGES)
     if not hotel.public_booking_enabled:
         raise PermissionDenied('Online booking is unavailable for this hotel.')
     return hotel
@@ -590,3 +593,72 @@ class RoomQuantityView(AdminHourlyView):
                 filters[key] = value
         data = room_quantity(hotel, **filters)
         return success(data, extra_dict={'count': len(data['room_types'])})
+
+
+def availability_response(request, *, hotel_id=None, public=True):
+    from booking.hourly_serializers import AvailabilitySearchSerializer
+    from booking.hourly_search import search
+    raw = request.query_params.dict() if request.method == 'GET' else dict(request.data)
+    if hotel_id is not None:
+        raw['hotel_id'] = hotel_id
+    serializer = AvailabilitySearchSerializer(data=raw)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    hotels = search(data, public=public)
+    response = list_response(request, hotels)
+    response.data.update({'search': {'kind': data['kind'], 'date': data['date'].isoformat(),
+        'start_time': data['start_time'].strftime('%H:%M') if 'start_time' in data else None,
+        'duration_hours': data.get('duration_hours'), 'quantity': data['quantity']},
+        'core_business_ids': [hotel['core_business_id'] for hotel in hotels],
+        'total_room_type_count': sum(len(hotel['room_types']) for hotel in hotels)})
+    return response
+
+
+class PublicAvailabilityView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, hotel_id=None):
+        if hotel_id is not None:
+            require_public_hotel(hotel_id)
+        return availability_response(request, hotel_id=hotel_id)
+
+    post = get
+
+
+class AdminAvailabilityView(AdminHourlyView):
+    def get(self, request):
+        return availability_response(request, hotel_id=self.hotel(request).pk, public=False)
+
+    post = get
+
+
+class PublicHotelsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from booking.hourly_serializers import HotelDiscoverySerializer
+        from booking.hourly_discovery import discover
+        serializer = HotelDiscoverySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        hotels = discover(serializer.validated_data)
+        from booking.hourly_discovery import directory_hotels
+        return directory_hotels(request, hotels)
+
+
+class HourlyHotelIdsView(APIView):
+    permission_classes = [HasBookingAdminKey]
+
+    def post(self, request):
+        class Input(serializers.Serializer):
+            business_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=5000)
+            kinds = serializers.ListField(child=serializers.ChoiceField(choices=['day', 'night', 'hourly']), required=False)
+        serializer = Input(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if not data['business_ids']:
+            return success({'hourly_business_ids': []})
+        from booking.hourly_discovery import discover
+        hotels = discover({'core_business_ids': data['business_ids']})
+        kinds = set(data.get('kinds', []))
+        return success({'hourly_business_ids': [h['core_business_id'] for h in hotels
+                        if not kinds or kinds.intersection(h['available_kinds'])]})

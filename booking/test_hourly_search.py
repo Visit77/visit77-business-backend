@@ -1,0 +1,152 @@
+from datetime import timedelta, time
+from django.test import TestCase, override_settings
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from rest_framework.exceptions import ValidationError
+from booking.models import (Booking, HourlyRate, HourlyClosure, HourlyReservation, Hotel,
+    RoomType, PhysicalRoom, HourlyPackageRoomType, HourlyRoom)
+
+
+@override_settings(BOOKING_ADMIN_API_KEY='hourly-key', BOOKING_REQUIRE_BUSINESS_SCOPE=True)
+class HourlySearchTests(TestCase):
+    def setUp(self):
+        from booking.test_hourly import HourlyTests
+        HourlyTests.setUp(self)
+        self.day_rate=HourlyRate.objects.create(package=self.package,kind='day',start_time=time(8),end_time=time(17),price=50000)
+        self.night_rate=HourlyRate.objects.create(package=self.package,kind='night',start_time=time(19),end_time=time(7),price=45000,breakfast_included=True)
+        self.url='/api/v1/public/hourly/availability/'
+
+    def request(self, **params):
+        return self.client.get(self.url,{'kind':'hourly','date':self.day.isoformat(),'start_time':'09:00','duration_hours':3,**params})
+
+    def first_room(self,response):
+        self.assertEqual(response.status_code,200,response.data)
+        return response.data['data'][0]['room_types'][0]
+
+    def test_search_kind_date_requires_no_package_or_room_id_and_does_not_hold_rooms(self):
+        response=self.request()
+        room=self.first_room(response)
+        self.assertEqual(response.data['count'],1)
+        self.assertEqual(response.data['core_business_ids'],[77])
+        self.assertEqual(room['available_room_count'],2)
+        self.assertEqual(room['matched_rate_id'],self.rate.pk)
+        self.assertEqual(room['selected_offer']['grand_total'],30000)
+        self.assertEqual(room['rates']['day']['price'],50000)
+        self.assertEqual(room['rates']['night']['price'],45000)
+        self.assertTrue(room['rates']['night']['breakfast_included'])
+        self.assertEqual(len(room['rates']['hourly'][0]['prices']),6)
+        self.assertFalse(room['refundable'])
+        self.assertFalse(room['rates']['day']['refundable'])
+        self.assertFalse(Booking.objects.exists())
+        self.assertFalse(HourlyReservation.objects.exists())
+        self.assertEqual(response.data['data'][0]['from_prices'],[{'currency':'MMK','price':30000}])
+
+    def test_day_and_night_infer_configured_times_in_hotel_timezone(self):
+        for kind,rate,hour in [('day',self.day_rate,8),('night',self.night_rate,19)]:
+            response=self.client.get(self.url,{'kind':kind,'date':self.day.isoformat()})
+            room=self.first_room(response)
+            self.assertEqual(room['matched_rate_id'],rate.pk)
+            self.assertIn(f'T{hour:02d}:00:00+06:30',room['selected_offer']['start_at'])
+            if kind=='night':
+                self.assertTrue(room['selected_offer']['end_at'].startswith((self.day+timedelta(days=1)).isoformat()+'T07:00'))
+            self.assertNotIn('hourly_rate_id',room['booking_selection'])
+
+    def test_available_selection_can_be_estimated_and_booked_with_frozen_non_refund_policy(self):
+        room=self.first_room(self.request())
+        selection=room['booking_selection']
+        response=self.client.post('/api/v1/public/hourly/estimate/',selection,format='json')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertFalse(response.data['data']['refundable'])
+        response=self.client.post('/api/v1/public/hourly/bookings/',dict(selection,contact_name='Guest',contact_phone='09'),format='json')
+        self.assertEqual(response.status_code,201,response.data)
+        booking=Booking.objects.get(pk=response.data['data']['id'])
+        self.assertFalse(response.data['data']['refundable'])
+        self.assertEqual(booking.cancellation_policy_snapshot,{'type':'non_refundable','refundable':False})
+        from booking.services import record_payment,refund_payment,refund_quote
+        payment=record_payment(booking,{'amount':booking.grand_total,'provider':'cash','status':'paid'},auto_assign=False)
+        self.assertEqual(refund_quote(booking)['refundable_remaining'],0)
+        with self.assertRaisesMessage(ValidationError,'non-refundable'):
+            refund_payment(payment,1)
+        payment.refresh_from_db()
+        self.assertEqual(payment.refunded_amount,0)
+
+    def test_search_and_create_agree_on_closures_and_exact_interval(self):
+        HourlyClosure.objects.create(physical_room=self.rooms[0],start_at=self.start,end_at=self.start+timedelta(hours=1))
+        self.assertEqual(self.request(quantity=2).data['data'],[])
+        response=self.request()
+        room=self.first_room(response)
+        self.assertEqual(room['available_room_count'],1)
+        data=room['booking_selection']
+        response=self.client.post('/api/v1/public/hourly/bookings/',dict(data,contact_name='Guest',contact_phone='09'),format='json')
+        self.assertEqual(response.status_code,201,response.data)
+        self.assertEqual(self.request().data['data'],[])
+
+    def test_windows_and_offered_durations_are_respected(self):
+        self.rate.available_24_hours=False;self.rate.start_time=time(8);self.rate.end_time=time(17)
+        self.rate.prices=[{'hours':n,'price':20000} for n in range(3,7)];self.rate.save()
+        self.assertEqual(self.request(duration_hours=1).data['data'],[])
+        self.assertEqual(self.request(start_time='15:00').data['data'],[])
+        self.assertEqual(self.request(start_time='14:00').data['count'],1)
+
+    def test_public_filters_and_admin_scope_remain_independent_of_ota_mode(self):
+        self.hotel.inventory_mode='room_type_count';self.hotel.save()
+        self.room_type.booking_enabled=False;self.room_type.room_price_setup=False;self.room_type.save()
+        self.assertEqual(self.request().data['count'],1)
+        self.assertEqual(self.request(core_business_ids='999').data['count'],0)
+        self.assertEqual(self.request(core_business_ids='77').data['count'],1)
+        self.assertEqual(self.request(q='no match').data['count'],0)
+        url=f'/api/v1/public/hourly/hotels/{self.hotel.pk}/availability/'
+        response=self.client.get(url,{'kind':'day','date':self.day.isoformat()})
+        self.assertEqual(response.status_code,200,response.data)
+        other=Hotel.objects.create(core_business_id=88,name='Other')
+        params={'kind':'day','date':self.day.isoformat(),'hotel_id':other.pk}
+        response=self.client.get('/api/v1/admin/hourly/availability/',params,**self.headers)
+        self.assertEqual(response.data['data'][0]['id'],self.hotel.pk)
+        self.hotel.access_snapshot={'public_booking_enabled':False};self.hotel.save()
+        self.assertEqual(self.request().data['data'],[])
+
+    def test_invalid_search_inputs_and_empty_results(self):
+        for params in [{'kind':'bad','date':self.day.isoformat()},
+            {'kind':'hourly','date':self.day.isoformat()},
+            {'kind':'hourly','date':self.day.isoformat(),'start_time':'09:00','duration_hours':7},
+            {'kind':'day','date':self.day.isoformat(),'start_time':'09:00'},
+            {'kind':'night','date':'bad'}, {'kind':'day'}]:
+            self.assertEqual(self.client.get(self.url,params).status_code,400,params)
+        self.assertEqual(self.request(date='2000-01-01').data['data'],[])
+        self.assertEqual(self.request(core_business_ids='bad').status_code,400)
+        self.assertEqual(self.request(limit=0).status_code,400)
+        self.assertEqual(self.request(offset=1,limit=1).data['returned_count'],1)
+
+    def test_snapshot_batches_room_queries_and_multiple_types_share_rate_catalog(self):
+        for i in range(3):
+            room_type=RoomType.objects.create(hotel=self.hotel,core_room_type_id=20+i,name=f'Extra {i}')
+            HourlyPackageRoomType.objects.create(package=self.package,room_type=room_type)
+            room=PhysicalRoom.objects.create(hotel=self.hotel,room_type=room_type,room_number=f'X{i}')
+            HourlyRoom.objects.create(physical_room=room)
+        with CaptureQueriesContext(connection) as queries:
+            response=self.request()
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['total_room_type_count'],4)
+        self.assertLessEqual(len(queries),12,[q['sql'] for q in queries])
+
+    def test_search_inventory_matches_quote_for_overnight_reservations_and_buffers(self):
+        from booking.test_hourly import HourlyTests
+        from booking.models import RoomAssignment
+        booking,booked=HourlyTests.overnight(self)
+        RoomAssignment.objects.create(booking_room=booked,physical_room=self.rooms[0])
+        room=self.first_room(self.request()) # 09:00–12:30 overlaps overnight noon arrival.
+        self.assertEqual(room['available_room_count'],1)
+        room=self.first_room(self.request(duration_hours=2)) # 09:00–11:30 fits before arrival.
+        self.assertEqual(room['available_room_count'],2)
+        from booking.hourly_services import quote
+        selection=room['booking_selection']
+        from django.utils.dateparse import parse_datetime
+        selection=dict(selection,start_at=parse_datetime(selection['start_at']))
+        self.assertEqual(quote(selection)[0]['available_room_count'],room['available_room_count'])
+
+    def test_unassigned_overnight_capacity_blocks_search_but_ota_count_allotment_does_not(self):
+        from booking.test_hourly import HourlyTests
+        booking,booked=HourlyTests.overnight(self,quantity=2)
+        self.assertEqual(self.request(start_time='14:00').data['data'],[])
+        booking.source='ota';booking.inventory_mode='room_type_count';booking.save()
+        self.assertEqual(self.first_room(self.request(start_time='14:00'))['available_room_count'],2)

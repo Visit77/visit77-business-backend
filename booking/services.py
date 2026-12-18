@@ -3807,6 +3807,8 @@ def update_reservation_for_check_in(booking, data, *, replace_payment=False):
 @transaction.atomic
 def refund_payment(payment, amount, provider_reference=""):
     payment = Payment.objects.select_for_update().select_related("booking").get(pk=payment.pk)
+    if payment.booking.source == Booking.Source.HOURLY:
+        raise ValidationError('Hourly stay bookings are non-refundable.')
     invoice = Invoice.objects.select_for_update().filter(pk=payment.invoice_id).first() if payment.invoice_id else None
     quote = refund_quote(payment.booking)
     if amount > quote["refundable_remaining"]:

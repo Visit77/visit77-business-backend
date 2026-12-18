@@ -1,7 +1,7 @@
 # Hourly stay API
 
 Booking-service endpoints under `/api/v1/admin/hourly/` and `/api/v1/public/hourly/`.
-Import **HOURLY_STAY.postman_collection.json**. It contains 62 requests with saved response examples, including the alternate 24-hour rate body.
+Import **HOURLY_STAY.postman_collection.json**. It contains 66 requests with saved response examples, including the alternate 24-hour rate body.
 
 ## Deployment
 
@@ -262,6 +262,48 @@ Omit start_at to close now; set end_at=null to close until reopened. GET/PATCH `
 
 Hourly closures affect hourly sales only. Existing shared PhysicalRoomBlock records and operational out-of-service/cleaning states also block hourly sales. Use a shared block for hotel maintenance affecting OTA/PMS too.
 
+## Date-free discovery of hourly-stay hotels
+
+```http
+GET /api/v1/public/hourly/hotels/
+GET /api/v1/public/hourly/hotels/?kind=day
+GET /api/v1/public/hourly/hotels/?kind=night
+GET /api/v1/public/hourly/hotels/?kind=hourly
+```
+
+No date/time is required. A hotel appears only when it is active/public-booking-enabled, has subscription package ota or ota_pms, and has an active hourly package with at least one active linked room type, enabled active physical room and valid day/night/hourly rate. Empty default packages alone do not qualify. Only one kind is necessary; all three are not required.
+
+Each hotel is a live Core directory card: id is the directory post ID, booking_hotel_id is the Booking hotel ID. Cards additionally include core_business_id, available_kinds, room_type_count, from_prices and refundable=false. from_prices contains the lowest configured offer per kind/currency, including its duration/time window. Optional kind limits hotels to those offering that kind while retaining their full catalog summary. q, core_business_ids and limit/offset work as on search.
+
+Root availability_calculated=false distinguishes discovery from dated availability: temporary occupancy/closures do not remove the hotel's service catalog. The client must select kind/date (and hourly time/duration) and call availability/ to check real vacancy. core_business_ids contains all matching IDs before pagination for Core directory integration.
+
+Public availability search, package discovery, estimate and new booking creation also require ota or ota_pms; free and PMS-only hotels cannot bypass the minimum through a direct hotel ID. This subscription rule is independent of OTA inventory_mode: count mode is still supported for hourly sales. Hotel-admin setup/private operations and access to existing booking tokens are unaffected.
+
+## Availability search (separate from booking)
+
+Search discovery no longer requires hotel/package/room-type/rate IDs. GET/POST availability/ accepts kind + date; hourly also requires start_time and duration_hours.
+
+```http
+GET /api/v1/public/hourly/availability/?kind=day&date=2026-12-21
+GET /api/v1/public/hourly/availability/?kind=night&date=2026-12-21
+GET /api/v1/public/hourly/availability/?kind=hourly&date=2026-12-21&start_time=13:00&duration_hours=3
+GET /api/v1/public/hourly/hotels/5/availability/?kind=hourly&date=2026-12-21&start_time=13:00&duration_hours=3
+```
+
+Day/night derive session start/end from each package's configured rates; overnight end is on the next day. Hourly uses the requested duration and complete stay must fit its configured window. Dates and start_time are interpreted in each hotel's timezone. kind is day, night or hourly; quantity defaults to 1. Optional filters: hotel_id (Booking ID), core_business_ids (CSV for GET / integer array for POST), q (hotel name/address), limit and offset (existing 1-based page convention).
+
+Response data is an array of matching hotels, each containing Booking id, core_business_id, name, cover_image_url, address, timezone, room_types and from_prices (minimum selected unit price per currency). Room types include descriptive Core snapshot fields (photos, beds, room views, amenities/facilities, area and guest capacity), package information, refundable=false, cancellation_policy, available_room_count, matched_rate_id, selected_offer, booking_selection and all configured rates under rates.day, rates.night, rates.hourly. The selected offer's availability applies to the requested kind/time/duration; other rates are descriptive options, so search/estimate again when changing kind, date or duration.
+
+Root count is total matching hotels. Root search echoes the applied search, total_room_type_count counts all matching types, and core_business_ids lists matching Core IDs before pagination. Use those IDs with the existing Core country/city/nearby directory filtering, or pass the already-filtered Core IDs into this search. No geolocation/country policy is duplicated in Booking search.
+
+Search is read-only: it neither creates a booking nor holds a room. Room availability is batched across candidate types and checked against hourly reservations, OTA/PMS physical assignments, unassigned overnight capacity, hourly closures, shared maintenance blocks and operational room states. OTA count allotments remain independent. Inactive packages, inactive Core room types, public-disabled hotels and hotels below the OTA subscription minimum are omitted. Absence of offered duration, a full interval or past session produces no matching result. Invalid input returns 400.
+
+The hotel's available room list uses the same per-hotel availability path above. Admin GET/POST /api/v1/admin/hourly/availability/ accepts the same kind/date inputs but is always scoped to the header hotel. estimate/ still accepts a precise selected rate and is not a discovery endpoint. The former availability/ estimate-shaped input is replaced by this search contract.
+
+Take a result's booking_selection object directly into POST public/hourly/estimate/. Add contact_name/contact_phone/contact_email and POST public/hourly/bookings/ to create. Server recalculates and locks actual availability at creation; search availability is not a reservation guarantee.
+
+All hourly Day/Night/Hourly products are non-refundable. Rate/catalog/estimate/booking responses explicitly show refundable=false and Non-refundable policy. New bookings freeze that policy; refunds are rejected by the shared payment service for all source=hourly bookings, including older ones. Cancellation still releases inventory, without refunding payment.
+
 ## Estimate and booking
 
 ```http
@@ -290,6 +332,38 @@ To create, POST the same selection plus contact_name, contact_phone, optional co
 Creation locks and reserves actual physical rooms through stay end plus cleaning buffer. It also preserves capacity for OTA/PMS bookings awaiting physical assignment. OTA/PMS room assignments and new overnight holds check hourly conflicts. OTA/PMS dates are converted using the hotel's normal check-in/check-out times. A morning hourly stay can coexist with a later overnight arrival if the stay and buffer finish before that arrival.
 
 Optional `Idempotency-Key` prevents duplicate creation per hotel. Replaying it returns the original booking; change it when creating a different booking. Payment holds use BOOKING_HOLD_MINUTES (default 15), capped at the hourly start time. Checking a quote does not hold inventory.
+
+## Multiple guests (same fields as OTA)
+
+Both admin/public POST hourly/bookings/ accept an optional guests array in addition to the existing selection/contact fields:
+
+```json
+{
+  "guests": [
+    {
+      "name": "Kyaw Kyaw",
+      "phone": "09123456789",
+      "email": "guest@example.com",
+      "nationality": "Myanmar",
+      "nrc_number": "12/ABC(N)123456",
+      "is_primary": true
+    },
+    {
+      "name": "Ma Hla",
+      "phone": "09987654321",
+      "email": "hla@example.com",
+      "passport_number": "P123456",
+      "is_primary": false
+    }
+  ]
+}
+```
+
+Each guest requires name. Optional fields: phone, email, nationality, nrc_number, passport_number, identity_type, identity_number and is_primary. At most one primary guest is accepted; if none is marked, the first supplied guest becomes primary. Omitting guests or sending [] creates one primary guest from contact_name/contact_phone/contact_email. Contact remains the booking contact even when the staying guests are different people.
+
+Guests are saved using the existing booking Guest model and hotel-scoped GuestProfile resolution, with the same identity fields as OTA. The complete create transaction includes room holds, guest records and invoice; invalid guest input saves nothing. Replaying the Idempotency-Key returns the original guest records without duplicates.
+
+Hourly create/detail/list/action responses contain guest_count and guests, serialized with the existing GuestSerializer (IDs, profile ID, name/contact/identity fields, primary flag and documents). Historical hourly bookings that never stored guest records retain guests=[] and their separate contact fields. Hourly guests/ remains one booking row per stay, with the complete guests array; booking/guest searches also match individual guest names, phones and emails without duplicate booking rows. Postman admin/public create examples include two guests and saved responses include the full guest objects.
 
 ## Payment and lifecycle
 
@@ -325,7 +399,7 @@ POST /api/v1/admin/hourly/bookings/{booking_id}/payments/
 
 A successful positive deposit/full payment confirms the booking. Overpayment is rejected. Check-in requires a confirmed booking inside its stay interval and ready assigned rooms. Check-out requires checked-in status and no outstanding balance. With cleaning_minutes=0, check-out sets rooms to vacant and releases them immediately, without a ready call. With a positive buffer, check-out sets rooms to cleaning; its actual time plus the frozen cleaning buffer controls release. POST `/admin/hourly/rooms/{physical_room_id}/ready/` marks a cleaned room vacant, without shortening an existing buffer. Overdue checked-in stays continue blocking the room until checkout.
 
-Cancel endpoints release hourly inventory and do not automatically refund money. Financial refund policy/commission is not inferred from the overnight OTA product. Hourly prices currently become the booking/invoice total directly, with no automatic additional OTA tax or commission. Hourly revenue is separate from OTA remittance calculations.
+Cancel endpoints release hourly inventory and do not automatically refund money. Hourly bookings are non-refundable and the shared refund service rejects refund attempts. Commission is not inferred from the overnight OTA product. Hourly prices currently become the booking/invoice total directly, with no automatic additional OTA tax or commission. Hourly revenue is separate from OTA remittance calculations.
 
 ## Lists and operational APIs
 
@@ -345,7 +419,7 @@ Cancel endpoints release hourly inventory and do not automatically refund money.
 | POST | rooms/{physical_room_id}/ready/ | Mark cleaned room ready |
 | GET/POST | closures/ | List/create hourly closures |
 | GET/PATCH/DELETE | closures/{id}/ | Detail/edit/reopen |
-| GET or POST | availability/ | Same validated selection/result as estimate |
+| GET or POST | availability/ | Search by kind/date and hourly time/duration |
 | POST | estimate/ | Calculate selected stay |
 | GET/POST | bookings/ | List/create |
 | GET | bookings/{booking_id}/ | Detail |
@@ -357,15 +431,17 @@ Cancel endpoints release hourly inventory and do not automatically refund money.
 | GET/POST | notifications/ | List / mark all read |
 | GET/POST | notifications/{id}/ | Detail / mark read |
 
-Booking, guest and board lists support search (booking-code substring/suffix, contact name/phone/email), status, date_from/date_to. They sort start_at descending, then ID descending. Date filters use hotel-local start dates. Revenue supports date_from/date_to using stay start date, and includes actual recorded payments less recorded refunds. Notifications support unread=true and are ordered newest first; events include new_booking, payment_received, check_in, check_out, canceled and expired. Notifications are stored in-app; this feature does not send hourly email/SMS using overnight templates.
+Booking, guest and board lists support search (booking-code substring/suffix, contact or individual guest name/phone/email), status, date_from/date_to. They sort start_at descending, then ID descending. Date filters use hotel-local start dates. Revenue supports date_from/date_to using stay start date, and includes actual recorded payments less recorded refunds. Notifications support unread=true and are ordered newest first; events include new_booking, payment_received, check_in, check_out, canceled and expired. Notifications are stored in-app; this feature does not send hourly email/SMS using overnight templates.
 
 List pagination is optional: omit limit and offset to get all; otherwise limit is 1–100 and offset is a **1-based page number**, matching the existing Booking API convention. Paginated responses include count (total), returned_count, limit and offset.
 
 Public endpoints:
 
 ```http
+GET  /api/v1/public/hourly/hotels/
 GET  /api/v1/public/hourly/hotels/{hotel_id}/packages/
 GET  /api/v1/public/hourly/availability/
+GET  /api/v1/public/hourly/hotels/{hotel_id}/availability/
 POST /api/v1/public/hourly/estimate/
 POST /api/v1/public/hourly/bookings/
 GET  /api/v1/public/hourly/bookings/{public_token}/
@@ -378,3 +454,52 @@ POST /api/v1/public/hourly/bookings/{public_token}/cancel/
 Set booking_base_url, booking_admin_key, core_business_id, hotel_id, room_type_id and physical_room_id. Set a future start_at, stay_date and closure dates before sending. Package/rate/closure/booking creation responses save their IDs into collection variables. A pre-request script encodes start_at for GET query parameters and generates an idempotency key if missing. Clear/change hourly_idempotency_key for a new booking.
 
 Use requests in business-flow order. This collection is a reference, not an unconditional collection runner: deactivate/delete, alternative rate modes, manual cash payment, AYA checkout, check-in and cancel are alternative operations with real state requirements. Saved examples use illustrative IDs/dates. Each request includes a response example; the AYA checkout payload varies with the existing gateway and the verified callback example is explicitly abridged.
+
+
+### Directory-format hourly hotel discovery
+
+`GET /api/v1/public/hourly/hotels/?limit=20&offset=1&seed=555`
+
+Booking finds eligible hourly hotel business IDs; Core `/blog/directory/` renders
+those IDs using the real directory serializer and existing visibility/country rules.
+Deploy both Core and Booking changes together. Core now accepts an optional JSON
+`business_ids` array on directory requests (empty means no results), applied before
+ordering, top-list extraction and pagination. Core must be reachable through CORE_BASE_URL.
+
+The response retains the directory envelope: `data`, `count` (returned cards),
+`total_counts`, `top_list`, `seed`. The first call may omit seed; reuse the returned
+seed for subsequent pages. Random ordering retains directory commercial priority
+groups. `offset` is a 1-based page number. Both top_list and data cards include
+`booking_hotel_id`, `core_business_id`, `available_kinds`, `from_prices`,
+`room_type_count`, `refundable`. Directory `id` remains the **post ID**; use
+`booking_hotel_id` in hourly hotel endpoints. Existing directory image, business,
+address, rating and user flag fields are preserved. Core failures return 502.
+This discovery endpoint uses directory pagination; the generic Booking list
+`returned_count` contract does not apply here. Date/time availability is unchanged.
+
+
+### Core directory hourly filters
+
+POST `/blog/directory/` accepts Boolean body filters:
+`hourly_available` (legacy spelling `hourly_avilable` also accepted), `day`,
+`night`, `hourly`. `hourly_available=true` includes hotels offering any hourly-stay
+kind. `day=true` selects day-stay hotels, etc. Multiple true kinds use OR;
+false kind flags are unselected. `hourly_available=false` excludes all eligible
+hourly-stay hotels and cannot be combined with a true kind flag. These are
+configured-service filters, not date/time vacancy checks. Directory visibility,
+country restrictions, seeded ordering and pagination remain in effect.
+
+Core calls authenticated POST `/api/v1/admin/hourly/hotel-ids/` with
+`business_ids` and optional `kinds` array. Booking returns
+`data.hourly_business_ids` directly from its catalog without calling Core.
+Both services must be deployed for these directory filters.
+
+
+### Test-city directory visibility
+
+Core OTA/hourly directory filters and business-ID scoped hourly hotel cards hide
+Test City (999999, including business branches) from anonymous and ordinary users.
+Authenticated users with `is_staff=true` can see those cards. Send the staff Core
+access token as `Authorization: Bearer ...`; the hourly hotel discovery bridge
+forwards that caller token to Core. No client-side staff query flag is accepted.
+Other directory eligibility and country rules still apply.

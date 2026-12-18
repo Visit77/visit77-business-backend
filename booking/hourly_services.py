@@ -8,7 +8,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from booking.models import (Booking, BookingRoom, Hotel, HourlyPackage, HourlyRate, HourlyStay,
-    HourlyReservation, HourlyPackageRoomType, PhysicalRoom, PhysicalRoomBlock, RoomAssignment, Invoice)
+    HourlyReservation, HourlyPackageRoomType, PhysicalRoom, PhysicalRoomBlock, RoomAssignment, Invoice, Guest)
 
 LIVE = ['pending_payment', 'waiting_payment', 'confirmed', 'checked_in']
 
@@ -96,6 +96,11 @@ def quote(data, *, lock=False):
     rate = rates.first()
     if not rate:
         raise ValidationError('Selected rate is unavailable.')
+    return quote_for_rate(data, package, rate, room_type, lock=lock)
+
+
+def rate_terms(data, package, rate):
+    kind = rate.kind
     start = data['start_at'].astimezone(ZoneInfo(package.hotel.timezone))
     if start < timezone.now() or start.second or start.microsecond:
         raise ValidationError('start_at must be a future datetime with minute precision.')
@@ -122,7 +127,13 @@ def quote(data, *, lock=False):
             end += timedelta(days=1)
         price = rate.price
     blocked_until = end + timedelta(minutes=package.cleaning_minutes)
-    rooms, unassigned = available_rooms(room_type, start, blocked_until, lock=lock)
+    return start, end, price, blocked_until
+
+
+def quote_for_rate(data, package, rate, room_type, *, lock=False, inventory=None):
+    start, end, price, blocked_until = rate_terms(data, package, rate)
+    kind = rate.kind
+    rooms, unassigned = (inventory or available_rooms)(room_type, start, blocked_until, lock=lock)
     capacity = max(len(rooms) - unassigned, 0)
     requested = data.get('physical_room_ids')
     if requested and (len(set(requested)) != data['quantity'] or not set(requested).issubset({r.pk for r in rooms})):
@@ -136,7 +147,8 @@ def quote(data, *, lock=False):
         'duration_hours': (end - start).total_seconds() / 3600, 'quantity': data['quantity'],
         'available_room_count': capacity, 'cleaning_minutes': package.cleaning_minutes, 'currency': rate.currency, 'unit_price': price,
         'room_total': price * data['quantity'], 'tax_total': Decimal('0'),
-        'grand_total': price * data['quantity'], 'breakfast_included': rate.breakfast_included}
+        'grand_total': price * data['quantity'], 'breakfast_included': rate.breakfast_included,
+        'refundable': False, 'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'}}
     return payload, package, rate, room_type, selected
 
 
@@ -156,14 +168,18 @@ def create_stay(data, idempotency_key=None):
         reference='HR-' + uuid.uuid4().hex[:20], check_in=local_start,
         check_out=max(local_end, local_start + timedelta(days=1)), currency=rate.currency,
         contact_name=data['contact_name'], contact_phone=data['contact_phone'], contact_email=data.get('contact_email', ''),
-        special_request=data.get('special_request', ''), room_total=payload['room_total'], grand_total=payload['grand_total'],
+        special_request=data.get('special_request', ''), cancellation_policy_snapshot={'type': 'non_refundable', 'refundable': False}, room_total=payload['room_total'], grand_total=payload['grand_total'],
         hold_expires_at=min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES), start), idempotency_key=idempotency_key)
     snapshot = {k: str(v) if isinstance(v, Decimal) else v for k, v in payload.items()}
     stay = HourlyStay.objects.create(booking=booking, package=package, rate=rate, room_type=room_type,
         start_at=start, end_at=end, blocked_until=datetime.fromisoformat(payload['blocked_until']),
         quantity=data['quantity'], rate_snapshot=snapshot)
     HourlyReservation.objects.bulk_create([HourlyReservation(stay=stay, physical_room=r) for r in rooms])
-    from booking.services import create_invoice
+    from booking.services import resolve_guest_profile, create_invoice
+    guests = data.get('guests') or [{'name': booking.contact_name, 'phone': booking.contact_phone,
+        'email': booking.contact_email, 'is_primary': True}]
+    Guest.objects.bulk_create([Guest(booking=booking, profile=resolve_guest_profile(hotel, guest), **guest)
+        for guest in guests])
     create_invoice(booking, Invoice.Type.ROOM_BOOKING, [{'description': f'{package.name} / {kind_label(rate.kind)} / {room_type.name}',
         'quantity': data['quantity'], 'unit_price': payload['unit_price'], 'metadata': {'line_type': 'hourly_room'}}],
         charge_scope=Invoice.ChargeScope.PMS, note='Hourly stay')
@@ -180,6 +196,11 @@ def stay_payload(stay, *, public=False):
     if b.status in Booking.PAYMENT_PENDING_STATUSES and b.hold_expires_at and b.hold_expires_at <= timezone.now():
         expire_hourly_booking(b)
         b.refresh_from_db()
+    from booking.serializers import GuestSerializer
+    guests = b.guests.all()
+    if 'guests' not in getattr(b, '_prefetched_objects_cache', {}):
+        guests = guests.prefetch_related('identity_documents')
+    guest_data = GuestSerializer(sorted(guests, key=lambda guest: guest.pk), many=True).data
     data = {'id': str(b.pk), 'booking_code': b.booking_code, 'public_token': str(b.public_token),
         'hotel_id': b.hotel_id, 'package_id': stay.package_id, 'room_type_id': stay.room_type_id,
         'room_type_name': stay.room_type.name, 'rate_type': stay.rate_snapshot['rate_type'],
@@ -188,7 +209,9 @@ def stay_payload(stay, *, public=False):
         'currency': b.currency, 'room_total': b.room_total, 'grand_total': b.grand_total,
         'amount_paid': b.amount_paid, 'contact_name': b.contact_name, 'contact_phone': b.contact_phone,
         'contact_email': b.contact_email, 'breakfast_included': stay.rate_snapshot['breakfast_included'],
-        'created_at': b.created_at}
+        'created_at': b.created_at, 'refundable': False,
+        'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'},
+        'guest_count': len(guest_data), 'guests': guest_data}
     if not public:
         data['rooms'] = [{'id': r.physical_room_id, 'room_number': r.physical_room.room_number}
             for r in stay.reservations.select_related('physical_room')]

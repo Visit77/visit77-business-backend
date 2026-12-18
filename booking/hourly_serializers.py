@@ -1,6 +1,7 @@
 from datetime import time
 from decimal import Decimal
 from rest_framework import serializers
+from booking.serializers import RequestedGuestSerializer
 from booking.models import (HourlyPackage, HourlyRate, HourlyClosure, PhysicalRoom)
 
 
@@ -47,11 +48,12 @@ class DurationPriceSerializer(serializers.Serializer):
 class RateSerializer(serializers.ModelSerializer):
     package_id = serializers.IntegerField(read_only=True)
     currency = serializers.ChoiceField(choices=['MMK'])
+    refundable = serializers.BooleanField(read_only=True, default=False)
     prices = DurationPriceSerializer(many=True, required=False)
 
     class Meta:
         model = HourlyRate
-        fields = ['id', 'package_id', 'kind', 'available_24_hours', 'start_time', 'end_time', 'currency', 'price', 'breakfast_included', 'prices']
+        fields = ['id', 'package_id', 'kind', 'available_24_hours', 'start_time', 'end_time', 'currency', 'price', 'breakfast_included', 'prices', 'refundable']
         read_only_fields = ['kind']
         validators = []
 
@@ -139,6 +141,15 @@ class StayCreateSerializer(EstimateSerializer):
     contact_phone = serializers.CharField(max_length=64)
     contact_email = serializers.EmailField(required=False, allow_blank=True, default='')
     special_request = serializers.CharField(required=False, allow_blank=True, default='')
+    guests = RequestedGuestSerializer(many=True, required=False, default=list)
+
+    def validate_guests(self, guests):
+        primary_count = sum(guest.get('is_primary', False) for guest in guests)
+        if primary_count > 1:
+            raise serializers.ValidationError('Only one primary guest is allowed.')
+        if guests and not primary_count:
+            guests[0]['is_primary'] = True
+        return guests
 
 
 class ClosureSerializer(serializers.ModelSerializer):
@@ -196,3 +207,39 @@ class RoomTypeSelectionUpdateSerializer(serializers.Serializer):
         if 'room_type_ids' in self.initial_data:
             raise serializers.ValidationError('Do not mix room_type_ids with selected/deselected room type lists.')
         return attrs
+
+
+class BusinessIDsField(serializers.ListField):
+    child = serializers.IntegerField(min_value=1)
+
+    def to_internal_value(self, data):
+        if isinstance(data, str):
+            data = data.split(',')
+        return super().to_internal_value(data)
+
+
+class AvailabilitySearchSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=['day', 'night', 'hourly'])
+    date = serializers.DateField()
+    start_time = serializers.TimeField(required=False)
+    duration_hours = serializers.IntegerField(min_value=1, max_value=6, required=False)
+    quantity = serializers.IntegerField(min_value=1, max_value=20, default=1)
+    hotel_id = serializers.IntegerField(min_value=1, required=False)
+    core_business_ids = BusinessIDsField(required=False, allow_empty=False, max_length=200)
+    q = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+    def validate(self, attrs):
+        if attrs['kind'] == 'hourly':
+            if 'start_time' not in attrs or 'duration_hours' not in attrs:
+                raise serializers.ValidationError('Hourly search requires start_time and duration_hours.')
+            if attrs['start_time'].second or attrs['start_time'].microsecond:
+                raise serializers.ValidationError('start_time must use HH:MM minute precision.')
+        elif 'start_time' in attrs or 'duration_hours' in attrs:
+            raise serializers.ValidationError('Day/night searches use the configured session times; send kind and date only.')
+        return attrs
+
+
+class HotelDiscoverySerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=['day', 'night', 'hourly'], required=False)
+    core_business_ids = BusinessIDsField(required=False, allow_empty=False, max_length=200)
+    q = serializers.CharField(required=False, allow_blank=True, max_length=200)
