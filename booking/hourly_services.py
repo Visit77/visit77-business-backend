@@ -102,7 +102,17 @@ def quote(data, *, lock=False):
 def rate_terms(data, package, rate):
     kind = rate.kind
     start = data['start_at'].astimezone(ZoneInfo(package.hotel.timezone))
-    if start < timezone.now() or start.second or start.microsecond:
+    now = timezone.now().astimezone(start.tzinfo)
+    if kind == 'day':
+        session_start = datetime.combine(start.date(), rate.start_time, tzinfo=start.tzinfo)
+        session_end = datetime.combine(start.date(), rate.end_time, tzinfo=start.tzinfo)
+        if session_end <= session_start or start < session_start or start >= session_end:
+            raise ValidationError('Day stay must start inside the configured session.')
+        if start.date() < now.date() or now >= session_end:
+            raise ValidationError('The day-stay session has ended.')
+        # A still-running day session can be purchased for its remaining time.
+        start = max(start, now)
+    elif start < now or start.second or start.microsecond:
         raise ValidationError('start_at must be a future datetime with minute precision.')
     if kind == 'hourly':
         duration = data['duration_hours']
@@ -120,7 +130,7 @@ def rate_terms(data, package, rate):
             if start < window_start or end > window_end:
                 raise ValidationError('The complete stay must fit inside the selected hourly window.')
     else:
-        if start.time().replace(tzinfo=None) != rate.start_time:
+        if kind != 'day' and start.time().replace(tzinfo=None) != rate.start_time:
             raise ValidationError(f'{kind} stay starts at {rate.start_time:%H:%M}.')
         end = datetime.combine(start.date(), rate.end_time, tzinfo=start.tzinfo)
         if end <= start:
@@ -161,7 +171,7 @@ def create_stay(data, idempotency_key=None):
         if existing:
             return existing, False
     payload, package, rate, room_type, rooms = quote(data, lock=True)
-    start, end = data['start_at'], datetime.fromisoformat(payload['end_at'])
+    start, end = datetime.fromisoformat(payload['start_at']), datetime.fromisoformat(payload['end_at'])
     local_start = start.astimezone(ZoneInfo(hotel.timezone)).date()
     local_end = end.astimezone(ZoneInfo(hotel.timezone)).date()
     booking = Booking.objects.create(hotel=hotel, source='hourly', inventory_mode='physical_room',
@@ -169,7 +179,8 @@ def create_stay(data, idempotency_key=None):
         check_out=max(local_end, local_start + timedelta(days=1)), currency=rate.currency,
         contact_name=data['contact_name'], contact_phone=data['contact_phone'], contact_email=data.get('contact_email', ''),
         special_request=data.get('special_request', ''), cancellation_policy_snapshot={'type': 'non_refundable', 'refundable': False}, room_total=payload['room_total'], grand_total=payload['grand_total'],
-        hold_expires_at=min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES), start), idempotency_key=idempotency_key)
+        hold_expires_at=min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES),
+                            end if rate.kind == 'day' and start <= timezone.now() else start), idempotency_key=idempotency_key)
     snapshot = {k: str(v) if isinstance(v, Decimal) else v for k, v in payload.items()}
     stay = HourlyStay.objects.create(booking=booking, package=package, rate=rate, room_type=room_type,
         start_at=start, end_at=end, blocked_until=datetime.fromisoformat(payload['blocked_until']),

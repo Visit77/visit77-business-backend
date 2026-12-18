@@ -567,3 +567,24 @@ POST `/api/v1/admin/hourly/closures/` with the usual hotel-admin headers:
   that room's closure. Existing single-room timestamp payloads using
   physical_room/start_at/end_at remain compatible and return a single object.
   Hourly closures are independent of OTA inventory mode and OTA sale flags.
+
+
+Day/night search ignores `start_time` and `duration_hours` entirely, including
+blank or invalid leftover values. This applies to GET/POST public and admin
+hourly availability, Core directory dated search, and its internal hotel-ID lookup.
+The configured day/night session times remain authoritative. Hourly kind still
+requires and validates both fields. Date/kind/quantity validation is unchanged.
+
+
+### Day stay after the session has started
+
+A running Day Stay remains bookable until its configured end in hotel timezone.
+For an 08:00–17:00 session searched at 16:21 today, availability returns
+16:21–17:00 at the full configured day price. No prorating is applied. Estimate
+and booking creation revalidate and advance a stale start to the current time;
+the end stays fixed at 17:00. Vacancy is checked only for the remaining stay plus
+cleaning buffer. At or after 17:00 no new day stay can be created. Future sessions
+retain their configured start. Day payment holds last up to the usual payment
+hold duration, capped at session end for an immediate stay. Directory dated
+search uses this same Booking availability behavior. Night and hourly rules remain
+unchanged. Deploy the Booking service for this change.

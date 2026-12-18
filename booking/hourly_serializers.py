@@ -228,14 +228,19 @@ class AvailabilitySearchSerializer(serializers.Serializer):
     core_business_ids = BusinessIDsField(required=False, allow_empty=False, max_length=200)
     q = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
+    def to_internal_value(self, data):
+        if data.get('kind') in ('day', 'night'):
+            # Discard before field validation, including blank/invalid leftovers.
+            data = {key: value for key, value in data.items()
+                    if key not in ('start_time', 'duration_hours')}
+        return super().to_internal_value(data)
+
     def validate(self, attrs):
         if attrs['kind'] == 'hourly':
             if 'start_time' not in attrs or 'duration_hours' not in attrs:
                 raise serializers.ValidationError('Hourly search requires start_time and duration_hours.')
             if attrs['start_time'].second or attrs['start_time'].microsecond:
                 raise serializers.ValidationError('start_time must use HH:MM minute precision.')
-        elif 'start_time' in attrs or 'duration_hours' in attrs:
-            raise serializers.ValidationError('Day/night searches use the configured session times; send kind and date only.')
         return attrs
 
 

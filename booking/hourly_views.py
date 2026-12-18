@@ -529,7 +529,8 @@ class PublicPaymentView(APIView):
 
     def post(self, request, public_token):
         stay = get_object_or_404(HourlyStay, booking__public_token=public_token)
-        if stay.start_at <= timezone.now() or (stay.booking.hold_expires_at and stay.booking.hold_expires_at <= timezone.now()):
+        payment_deadline = stay.end_at if stay.rate_snapshot.get('rate_type') == 'day' else stay.start_at
+        if payment_deadline <= timezone.now() or (stay.booking.hold_expires_at and stay.booking.hold_expires_at <= timezone.now()):
             raise ValidationError('The hourly booking payment hold has expired.')
         from booking.views import PublicAYAPaymentView
         response = PublicAYAPaymentView().post(request, public_token)

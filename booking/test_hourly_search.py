@@ -109,7 +109,6 @@ class HourlySearchTests(TestCase):
         for params in [{'kind':'bad','date':self.day.isoformat()},
             {'kind':'hourly','date':self.day.isoformat()},
             {'kind':'hourly','date':self.day.isoformat(),'start_time':'09:00','duration_hours':7},
-            {'kind':'day','date':self.day.isoformat(),'start_time':'09:00'},
             {'kind':'night','date':'bad'}, {'kind':'day'}]:
             self.assertEqual(self.client.get(self.url,params).status_code,400,params)
         self.assertEqual(self.request(date='2000-01-01').data['data'],[])
@@ -150,3 +149,42 @@ class HourlySearchTests(TestCase):
         self.assertEqual(self.request(start_time='14:00').data['data'],[])
         booking.source='ota';booking.inventory_mode='room_type_count';booking.save()
         self.assertEqual(self.first_room(self.request(start_time='14:00'))['available_room_count'],2)
+
+    def test_day_night_ignore_hourly_fields_before_validation_get_and_post(self):
+        for kind in ('day', 'night'):
+            data = {'kind': kind, 'date': self.day.isoformat()}
+            expected = self.client.get(self.url, data).data
+            for extras in [{'start_time': '13:00', 'duration_hours': 3},
+                           {'start_time': '', 'duration_hours': ''},
+                           {'start_time': 'invalid', 'duration_hours': 999}]:
+                for method in ('get', 'post'):
+                    kwargs = {'format': 'json'} if method == 'post' else {}
+                    response = getattr(self.client, method)(self.url, dict(data, **extras), **kwargs)
+                    self.assertEqual(response.status_code, 200, response.data)
+                    self.assertEqual(response.data, expected)
+
+    def test_today_day_stay_can_book_remaining_session_at_full_price(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from unittest.mock import patch
+        from booking.hourly_services import create_stay
+        now = datetime.combine(self.day, time(16, 21), tzinfo=ZoneInfo(self.hotel.timezone))
+        with patch('django.utils.timezone.now', return_value=now):
+            response = self.client.get(self.url, {'kind': 'day', 'date': self.day.isoformat()})
+            room = self.first_room(response)
+            offer = room['selected_offer']
+            self.assertEqual(datetime.fromisoformat(offer['start_at']), now)
+            self.assertEqual(datetime.fromisoformat(offer['end_at']).hour, 17)
+            self.assertEqual(offer['unit_price'], 50000)
+            self.assertAlmostEqual(offer['duration_hours'], 39/60)
+            selection = dict(room['booking_selection'], contact_name='Late guest', contact_phone='09')
+            selection['start_at'] = datetime.fromisoformat(selection['start_at'])
+            stay, created = create_stay(selection)
+            self.assertTrue(created)
+            self.assertEqual(stay.start_at, now)
+            self.assertGreater(stay.booking.hold_expires_at, now)
+            self.assertLessEqual(stay.booking.hold_expires_at, stay.end_at)
+        for at in [time(17), time(18)]:
+            with patch('django.utils.timezone.now', return_value=datetime.combine(self.day, at, tzinfo=now.tzinfo)):
+                response = self.client.get(self.url, {'kind': 'day', 'date': self.day.isoformat()})
+                self.assertEqual(response.data['data'], [])

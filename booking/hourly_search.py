@@ -103,6 +103,7 @@ def search(data, *, public=True):
                 terms = rate_terms(selection, package, rate)
             except ValidationError:
                 continue
+            selection['start_at'] = terms[0]
             candidates.append((link, rate, selection, terms))
     if not candidates:
         return []
