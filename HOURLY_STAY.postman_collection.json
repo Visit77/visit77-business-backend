@@ -3750,7 +3750,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{booking_base_url}}/api/v1/public/hourly/hotels/{{hotel_id}}/availability/?kind=hourly&date={{stay_date}}&start_time=13:00&duration_hours=3",
+            "url": "{{booking_base_url}}/api/v1/public/hourly/hotels/{{core_business_id}}/availability/?kind=hourly&date={{stay_date}}&start_time=13:00&duration_hours=3",
             "description": "Read-only discovery: no package/room IDs required and no rooms held. Day/night use kind+date; hourly also requires start_time and duration_hours. Results contain available room types, all configured day/night/hourly rates, non-refundable policy and booking_selection. Alternative rate kinds must be searched/estimated again before booking. Optional hotel_id, core_business_ids (CSV), q and limit/offset. Times are hotel-local. Core business IDs connect results to existing Core city/country/nearby directory filters."
           },
           "response": [
@@ -3759,7 +3759,7 @@
               "originalRequest": {
                 "method": "GET",
                 "header": [],
-                "url": "{{booking_base_url}}/api/v1/public/hourly/hotels/{{hotel_id}}/availability/?kind=hourly&date={{stay_date}}&start_time=13:00&duration_hours=3",
+                "url": "{{booking_base_url}}/api/v1/public/hourly/hotels/{{core_business_id}}/availability/?kind=hourly&date={{stay_date}}&start_time=13:00&duration_hours=3",
                 "description": "Read-only discovery: no package/room IDs required and no rooms held. Day/night use kind+date; hourly also requires start_time and duration_hours. Results contain available room types, all configured day/night/hourly rates, non-refundable policy and booking_selection. Alternative rate kinds must be searched/estimated again before booking. Optional hotel_id, core_business_ids (CSV), q and limit/offset. Times are hotel-local. Core business IDs connect results to existing Core city/country/nearby directory filters."
               },
               "status": "OK",
@@ -4348,7 +4348,7 @@
           "request": {
             "method": "GET",
             "url": "{{booking_base_url}}/api/v1/public/hourly/room-types/?business_id={{core_business_id}}",
-            "description": "Date-free enabled room-type catalog; business_id is the Core ID. Includes package and all configured rates, including rooms currently occupied or closed. hourly_room_count is configured count, not vacancy. Optional limit/offset.",
+            "description": "Date-free enabled room-type catalog; business_id is the Core ID. Includes package and all configured rates, including rooms currently occupied or closed. hourly_room_count is configured count, not vacancy. Optional limit/offset. Response data object has hotel, meal_plans, room_types, availability_calculated=false and hourly availability_url.",
             "auth": {
               "type": "noauth"
             }
@@ -4359,7 +4359,7 @@
               "originalRequest": {
                 "method": "GET",
                 "url": "{{booking_base_url}}/api/v1/public/hourly/room-types/?business_id={{core_business_id}}",
-                "description": "Date-free enabled room-type catalog; business_id is the Core ID. Includes package and all configured rates, including rooms currently occupied or closed. hourly_room_count is configured count, not vacancy. Optional limit/offset.",
+                "description": "Date-free enabled room-type catalog; business_id is the Core ID. Includes package and all configured rates, including rooms currently occupied or closed. hourly_room_count is configured count, not vacancy. Optional limit/offset. Response data object has hotel, meal_plans, room_types, availability_calculated=false and hourly availability_url.",
                 "auth": {
                   "type": "noauth"
                 }
@@ -4367,7 +4367,7 @@
               "status": "OK",
               "code": 200,
               "header": [],
-              "body": "{\n  \"count\": 0,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": []\n}"
+              "body": "{\n  \"count\": 0,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel\": {\n      \"core_business_id\": 7536,\n      \"name\": \"Example Hotel\",\n      \"direct_booking_package\": \"ota\"\n    },\n    \"meal_plans\": [],\n    \"room_types\": [],\n    \"availability_calculated\": false,\n    \"availability_url\": \"/api/v1/public/hourly/hotels/7536/availability/\"\n  }\n}"
             }
           ]
         }

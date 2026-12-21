@@ -600,7 +600,7 @@ Occupancy, hourly closures, current time and booking_enabled (overnight OTA) do 
 remove catalog entries. Packages without rates still show their configured rooms.
 Public hotel rules require an active OTA/OTA+PMS hotel with public booking enabled.
 
-Response data is a flat room-type array including Booking id, core_room_type_id,
+Response data is an object with hotel (same PublicHotelSerializer as OTA), active hotel meal_plans, room_types array, availability_calculated=false, and availability_url. Room types include Booking id, core_room_type_id,
 hotel_id, core_business_id, descriptive fields/images/beds/views/amenities/capacity,
 package_id/name, hourly_enabled=true, hourly_room_count (configured rooms, not
 vacancy), rates.day, rates.night, rates.hourly, and non-refundable policy.
@@ -608,3 +608,21 @@ Day/night rates are null if unconfigured; hourly rates are an array.
 Optional limit/offset use the usual 1-based Booking pagination. No date/time inputs,
 selected_offer, booking_selection or available_room_count are returned. Call dated
 availability separately before estimating/booking.
+
+
+Hourly room-type catalog envelope matches the OTA room-type catalog: data.hotel,
+data.meal_plans, data.room_types, data.availability_calculated=false,
+data.availability_url. The URL points to /api/v1/public/hourly/hotels/{hotel_id}/availability/
+where hotel_id is the Booking hotel ID. Add kind/date (and hourly time/duration) to
+that URL when searching. Existing root count/limit/offset/returned_count describe
+room-type pagination, not the number of envelope keys. Room details and hourly
+rates remain in data.room_types; no vacancy calculation is performed.
+
+
+Public hotel-scoped hourly availability now uses the Core business ID in the path:
+`/api/v1/public/hourly/hotels/7536/availability/?kind=day&date=2026-12-25`.
+This replaces the previous Booking hotel ID path semantics, with no ambiguous ID
+fallback. Room-type catalog availability_url uses the Core business ID as well.
+The other package/booking IDs and response hotel id fields are unchanged.
+GET/POST are supported; the path forces hotel scope even when a different hotel_id
+is supplied in query/body. Existing public eligibility checks still apply.

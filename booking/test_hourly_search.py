@@ -95,7 +95,7 @@ class HourlySearchTests(TestCase):
         self.assertEqual(self.request(core_business_ids='999').data['count'],0)
         self.assertEqual(self.request(core_business_ids='77').data['count'],1)
         self.assertEqual(self.request(q='no match').data['count'],0)
-        url=f'/api/v1/public/hourly/hotels/{self.hotel.pk}/availability/'
+        url=f'/api/v1/public/hourly/hotels/{self.hotel.core_business_id}/availability/'
         response=self.client.get(url,{'kind':'day','date':self.day.isoformat()})
         self.assertEqual(response.status_code,200,response.data)
         other=Hotel.objects.create(core_business_id=88,name='Other')
@@ -188,3 +188,11 @@ class HourlySearchTests(TestCase):
             with patch('django.utils.timezone.now', return_value=datetime.combine(self.day, at, tzinfo=now.tzinfo)):
                 response = self.client.get(self.url, {'kind': 'day', 'date': self.day.isoformat()})
                 self.assertEqual(response.data['data'], [])
+
+    def test_hotel_availability_path_uses_core_business_id_and_forces_scope(self):
+        response = self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.core_business_id}/availability/',
+                                   {'kind': 'day', 'date': self.day.isoformat(), 'hotel_id': 99999})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data'][0]['core_business_id'], self.hotel.core_business_id)
+        self.assertEqual(self.client.get('/api/v1/public/hourly/hotels/9999999/availability/',
+                                         {'kind': 'day', 'date': self.day.isoformat()}).status_code, 404)

@@ -623,7 +623,10 @@ class PublicAvailabilityView(APIView):
 
     def get(self, request, hotel_id=None):
         if hotel_id is not None:
-            require_public_hotel(hotel_id)
+            # Public hotel-scoped URLs identify Core businesses, as OTA does.
+            hotel = get_object_or_404(Hotel, core_business_id=hotel_id)
+            require_public_hotel(hotel.pk)
+            hotel_id = hotel.pk
         return availability_response(request, hotel_id=hotel_id)
 
     post = get
@@ -694,4 +697,13 @@ class PublicHourlyRoomTypesView(APIView):
         hotel = get_object_or_404(Hotel, core_business_id=business_id)
         hotel = require_public_hotel(hotel.pk)
         from booking.hourly_catalog import room_types
-        return list_response(request, room_types(hotel))
+        from booking.serializers import PublicHotelSerializer, MealPlanSerializer
+        response = list_response(request, room_types(hotel))
+        response.data['data'] = {
+            'hotel': PublicHotelSerializer(hotel).data,
+            'meal_plans': MealPlanSerializer(hotel.meal_plans.filter(core_active=True).order_by('name', 'id'), many=True).data,
+            'room_types': response.data['data'],
+            'availability_calculated': False,
+            'availability_url': f'/api/v1/public/hourly/hotels/{hotel.core_business_id}/availability/',
+        }
+        return response

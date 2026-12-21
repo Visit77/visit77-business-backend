@@ -15,8 +15,12 @@ class HourlyRoomCatalogTests(TestCase):
         response = self.client.get(self.url, {'business_id': 77})
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['count'], 1)
-        row = response.data['data'][0]
+        row = response.data['data']['room_types'][0]
         self.assertEqual(row['id'], self.room_type.pk)
+        self.assertEqual(response.data['data']['hotel']['core_business_id'], 77)
+        self.assertIn('meal_plans', response.data['data'])
+        self.assertFalse(response.data['data']['availability_calculated'])
+        self.assertEqual(response.data['data']['availability_url'], f'/api/v1/public/hourly/hotels/{self.hotel.core_business_id}/availability/')
         self.assertTrue(row['hourly_enabled'])
         self.assertEqual(row['hourly_room_count'], len(self.rooms))
         self.assertTrue(row['rates']['hourly'])
@@ -39,4 +43,4 @@ class HourlyRoomCatalogTests(TestCase):
     def test_pagination(self):
         response = self.client.get(self.url, {'business_id': 77, 'limit': 1, 'offset': 2})
         self.assertEqual(response.data['count'], 1)
-        self.assertEqual(response.data['data'], [])
+        self.assertEqual(response.data['data']['room_types'], [])

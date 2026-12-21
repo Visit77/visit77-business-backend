@@ -54,7 +54,7 @@ class HourlyDiscoveryTests(TestCase):
             self.assertEqual(self.client.get(self.url).data['count'],0)
             self.assertEqual(self.client.get('/api/v1/public/hourly/availability/',self.search).data['count'],0)
             self.assertEqual(self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.pk}/packages/').status_code,404)
-            self.assertEqual(self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.pk}/availability/',self.search).status_code,404)
+            self.assertEqual(self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.core_business_id}/availability/',self.search).status_code,404)
             self.assertEqual(self.client.post('/api/v1/public/hourly/estimate/',self.payload,format='json').status_code,404)
             self.assertEqual(self.client.post('/api/v1/public/hourly/bookings/',self.payload,format='json').status_code,404)
             # Subscription minimum is a public sales rule; private hotel-admin operations remain usable.
