@@ -193,6 +193,24 @@ class HourlySearchTests(TestCase):
         response = self.client.get(f'/api/v1/public/hourly/hotels/{self.hotel.core_business_id}/availability/',
                                    {'kind': 'day', 'date': self.day.isoformat(), 'hotel_id': 99999})
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['data'][0]['core_business_id'], self.hotel.core_business_id)
+        self.assertEqual(response.data['data']['hotel']['core_business_id'], self.hotel.core_business_id)
+        self.assertTrue(response.data['data']['availability_calculated'])
+        self.assertTrue(response.data['data']['room_types'][0]['selected_offer'])
         self.assertEqual(self.client.get('/api/v1/public/hourly/hotels/9999999/availability/',
                                          {'kind': 'day', 'date': self.day.isoformat()}).status_code, 404)
+
+    def test_one_hotel_availability_empty_and_room_type_pagination_keep_hotel(self):
+        url = f'/api/v1/public/hourly/hotels/{self.hotel.core_business_id}/availability/'
+        data = {'kind': 'day', 'date': self.day.isoformat()}
+        response = self.client.get(url, dict(data, limit=1, offset=2))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(response.data['data']['room_types'], [])
+        PhysicalRoom.objects.filter(hotel=self.hotel).update(status='occupied')
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['count'], 0)
+        self.assertEqual(response.data['data']['hotel']['core_business_id'], self.hotel.core_business_id)
+        self.assertEqual(response.data['data']['room_types'], [])
+        self.assertIn('meal_plans', response.data['data'])
+        self.assertTrue(response.data['data']['availability_calculated'])

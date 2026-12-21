@@ -626,3 +626,15 @@ fallback. Room-type catalog availability_url uses the Core business ID as well.
 The other package/booking IDs and response hotel id fields are unchanged.
 GET/POST are supported; the path forces hotel scope even when a different hotel_id
 is supplied in query/body. Existing public eligibility checks still apply.
+
+
+### Single-hotel hourly availability response
+
+GET/POST `/api/v1/public/hourly/hotels/{core_business_id}/availability/` uses the
+same hotel envelope as the room catalog: data.hotel, data.meal_plans,
+data.room_types, data.availability_calculated=true and data.availability_url.
+Room types retain selected_offer, booking_selection, matched_rate_id,
+available_room_count and all configured hourly/day/night rates. Empty results
+retain hotel/meal_plans with room_types=[] and count=0. Root count and optional
+limit/offset/returned_count refer to room types; search metadata remains at root.
+The general multi-hotel /public/hourly/availability/ response is unchanged.

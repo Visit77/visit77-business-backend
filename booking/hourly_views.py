@@ -599,7 +599,7 @@ class RoomQuantityView(AdminHourlyView):
         return success(data, extra_dict={'count': len(data['room_types'])})
 
 
-def availability_response(request, *, hotel_id=None, public=True):
+def availability_response(request, *, hotel_id=None, public=True, hotel_envelope=None):
     from booking.hourly_serializers import AvailabilitySearchSerializer
     from booking.hourly_search import search
     raw = request.query_params.dict() if request.method == 'GET' else dict(request.data)
@@ -609,7 +609,11 @@ def availability_response(request, *, hotel_id=None, public=True):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
     hotels = search(data, public=public)
-    response = list_response(request, hotels)
+    if hotel_envelope is not None:
+        rows = [room for result in hotels for room in result['room_types']]
+        response = hourly_hotel_response(request, hotel_envelope, rows, calculated=True)
+    else:
+        response = list_response(request, hotels)
     response.data.update({'search': {'kind': data['kind'], 'date': data['date'].isoformat(),
         'start_time': data['start_time'].strftime('%H:%M') if 'start_time' in data else None,
         'duration_hours': data.get('duration_hours'), 'quantity': data['quantity']},
@@ -622,12 +626,13 @@ class PublicAvailabilityView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, hotel_id=None):
+        hotel = None
         if hotel_id is not None:
             # Public hotel-scoped URLs identify Core businesses, as OTA does.
             hotel = get_object_or_404(Hotel, core_business_id=hotel_id)
             require_public_hotel(hotel.pk)
             hotel_id = hotel.pk
-        return availability_response(request, hotel_id=hotel_id)
+        return availability_response(request, hotel_id=hotel_id, hotel_envelope=hotel)
 
     post = get
 
@@ -697,13 +702,17 @@ class PublicHourlyRoomTypesView(APIView):
         hotel = get_object_or_404(Hotel, core_business_id=business_id)
         hotel = require_public_hotel(hotel.pk)
         from booking.hourly_catalog import room_types
-        from booking.serializers import PublicHotelSerializer, MealPlanSerializer
-        response = list_response(request, room_types(hotel))
-        response.data['data'] = {
-            'hotel': PublicHotelSerializer(hotel).data,
-            'meal_plans': MealPlanSerializer(hotel.meal_plans.filter(core_active=True).order_by('name', 'id'), many=True).data,
-            'room_types': response.data['data'],
-            'availability_calculated': False,
-            'availability_url': f'/api/v1/public/hourly/hotels/{hotel.core_business_id}/availability/',
-        }
-        return response
+        return hourly_hotel_response(request, hotel, room_types(hotel), calculated=False)
+
+
+def hourly_hotel_response(request, hotel, rows, *, calculated):
+    from booking.serializers import PublicHotelSerializer, MealPlanSerializer
+    response = list_response(request, rows)
+    response.data['data'] = {
+        'hotel': PublicHotelSerializer(hotel).data,
+        'meal_plans': MealPlanSerializer(hotel.meal_plans.filter(core_active=True).order_by('name', 'id'), many=True).data,
+        'room_types': response.data['data'],
+        'availability_calculated': calculated,
+        'availability_url': f'/api/v1/public/hourly/hotels/{hotel.core_business_id}/availability/',
+    }
+    return response
