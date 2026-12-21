@@ -4339,6 +4339,39 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Public hourly room type catalog",
+      "item": [
+        {
+          "name": "List enabled hourly room types by business",
+          "request": {
+            "method": "GET",
+            "url": "{{booking_base_url}}/api/v1/public/hourly/room-types/?business_id={{core_business_id}}",
+            "description": "Date-free enabled room-type catalog; business_id is the Core ID. Includes package and all configured rates, including rooms currently occupied or closed. hourly_room_count is configured count, not vacancy. Optional limit/offset.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "200 Empty catalog example",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/public/hourly/room-types/?business_id={{core_business_id}}",
+                "description": "Date-free enabled room-type catalog; business_id is the Core ID. Includes package and all configured rates, including rooms currently occupied or closed. hourly_room_count is configured count, not vacancy. Optional limit/offset.",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [],
+              "body": "{\n  \"count\": 0,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": []\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

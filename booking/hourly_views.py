@@ -684,3 +684,14 @@ class HourlyHotelIdsView(APIView):
         kinds = set(data.get('kinds', []))
         return success({'hourly_business_ids': [h['core_business_id'] for h in hotels
                         if not kinds or kinds.intersection(h['available_kinds'])]})
+
+
+class PublicHourlyRoomTypesView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        business_id = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('business_id'))
+        hotel = get_object_or_404(Hotel, core_business_id=business_id)
+        hotel = require_public_hotel(hotel.pk)
+        from booking.hourly_catalog import room_types
+        return list_response(request, room_types(hotel))

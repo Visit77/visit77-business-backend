@@ -588,3 +588,23 @@ retain their configured start. Day payment holds last up to the usual payment
 hold duration, capped at session end for an immediate stay. Directory dated
 search uses this same Booking availability behavior. Night and hourly rules remain
 unchanged. Deploy the Booking service for this change.
+
+
+### Date-free public hourly room-type catalog
+
+GET `/api/v1/public/hourly/room-types/?business_id=7536`
+
+business_id is the required Core business ID. Lists active core room types linked
+to active hourly packages with at least one active hourly-enabled physical room.
+Occupancy, hourly closures, current time and booking_enabled (overnight OTA) do not
+remove catalog entries. Packages without rates still show their configured rooms.
+Public hotel rules require an active OTA/OTA+PMS hotel with public booking enabled.
+
+Response data is a flat room-type array including Booking id, core_room_type_id,
+hotel_id, core_business_id, descriptive fields/images/beds/views/amenities/capacity,
+package_id/name, hourly_enabled=true, hourly_room_count (configured rooms, not
+vacancy), rates.day, rates.night, rates.hourly, and non-refundable policy.
+Day/night rates are null if unconfigured; hourly rates are an array.
+Optional limit/offset use the usual 1-based Booking pagination. No date/time inputs,
+selected_offer, booking_selection or available_room_count are returned. Call dated
+availability separately before estimating/booking.

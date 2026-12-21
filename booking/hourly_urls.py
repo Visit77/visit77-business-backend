@@ -24,6 +24,7 @@ urlpatterns = [
     path('admin/hourly/notifications/', v.NotificationsView.as_view()),
     path('admin/hourly/notifications/<int:pk>/', v.NotificationsView.as_view()),
     path('admin/hourly/revenue/', v.RevenueView.as_view()),
+    path('public/hourly/room-types/', v.PublicHourlyRoomTypesView.as_view()),
     path('public/hourly/hotels/', v.PublicHotelsView.as_view()),
     path('public/hourly/hotels/<int:hotel_id>/packages/', v.PublicPackagesView.as_view()),
     path('public/hourly/hotels/<int:hotel_id>/availability/', v.PublicAvailabilityView.as_view()),
