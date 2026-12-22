@@ -224,6 +224,18 @@ class RoomsView(AdminHourlyView):
             'room_type_name': r.room_type.name, 'floor': r.floor, 'building': r.building, 'status': r.status,
             'hourly_enabled': r.pk in enabled_ids, 'is_selected': r.pk in enabled_ids,
             'is_closed': r.pk in closed} for r in rooms]
+        from booking.hourly_closures import closure_statuses
+        statuses = closure_statuses(list(rooms), hotel)
+        for row in rows:
+            row.update(statuses[row['id']])
+        reopen_only = serializers.BooleanField().run_validation(request.query_params.get('reopen', False))
+        close_only = serializers.BooleanField().run_validation(request.query_params.get('close', False))
+        if reopen_only and close_only:
+            raise ValidationError('Use close=true or reopen=true, not both.')
+        if reopen_only:
+            rows = [row for row in rows if row['has_close_condition']]
+        elif close_only:
+            rows = [row for row in rows if not row['has_close_condition']]
         if pk is not None:
             get_object_or_404(rooms, pk=pk)
             return success(next(row for row in rows if row['id'] == pk))
@@ -324,6 +336,13 @@ class ClosuresView(AdminHourlyView):
             conflicts = conflicts.filter(start_at__lt=end)
         if attrs.get('is_active', old.is_active if old else True) and conflicts.exists():
             raise ValidationError({'conflicting_booking_ids': [str(s.booking_id) for s in conflicts]})
+        if attrs.get('is_active', old.is_active if old else True):
+            existing = HourlyClosure.objects.filter(physical_room=room, is_active=True).filter(
+                Q(end_at__isnull=True) | Q(end_at__gt=timezone.now()))
+            if old:
+                existing = existing.exclude(pk=old.pk)
+            if existing.exists():
+                raise ValidationError('A room can have only one close condition. Reopen it first.')
         serializer.save()
         return success(serializer.data, status=200 if old else 201)
 
@@ -716,3 +735,9 @@ def hourly_hotel_response(request, hotel, rows, *, calculated):
         'availability_url': f'/api/v1/public/hourly/hotels/{hotel.core_business_id}/availability/',
     }
     return response
+
+
+class ReopenHourlyRoomsView(AdminHourlyView):
+    def post(self, request):
+        from booking.hourly_closures import reopen_selection
+        return success(reopen_selection(self.hotel(request), request.data))

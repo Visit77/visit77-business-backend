@@ -638,3 +638,57 @@ available_room_count and all configured hourly/day/night rates. Empty results
 retain hotel/meal_plans with room_types=[] and count=0. Root count and optional
 limit/offset/returned_count refer to room types; search metadata remains at root.
 The general multi-hotel /public/hourly/availability/ response is unchanged.
+
+
+### Per-room online-sale status and selective reopen
+
+Each hourly physical room can have only one unexpired active close condition,
+even when two schedules would not overlap. Reopen the previous condition before
+creating another. Expired schedules no longer affect status or block new conditions.
+
+GET `/api/v1/admin/hourly/rooms/?room_type_id=2292` lists enabled rooms.
+GET `/api/v1/admin/hourly/rooms/{physical_room_id}/` reads one room.
+GET `/api/v1/admin/hourly/rooms/?room_type_id=2292&reopen=true` lists only rooms
+with close-now or scheduled conditions, including future schedules.
+Room selection and room-quantity nested physical rooms carry the same fields:
+
+```json
+{
+  "id": 101,
+  "close_status": "scheduled_close",
+  "has_close_condition": true,
+  "closure_id": 12,
+  "close_condition": {
+    "id": 12,
+    "closure_mode": "scheduled",
+    "start_at": "2026-12-25T00:00:00+06:30",
+    "end_at": "2026-12-28T00:00:00+06:30",
+    "start_date": "2026-12-25",
+    "end_date": "2026-12-27",
+    "note": "Maintenance"
+  }
+}
+```
+
+close_status is available_now / close_now / scheduled_close. This describes hourly
+online-sale configuration, not physical occupancy; operational status is separate.
+is_closed retains whether the condition is effective now. Room quantity
+closed_room_count and total_closed_room_count now include future schedules too.
+
+POST `/api/v1/admin/hourly/closures/reopen/`:
+`{"room_type_id":2292,"physical_room_ids":[101,102]}` or
+`{"room_type_id":2292,"reopen_all":true}`.
+The selected rooms' active conditions are deactivated atomically, including future
+schedules, and no longer block sales. Records remain inactive for history.
+Response data: reopened_room_ids and reopened_room_count. Other rooms are unchanged.
+Invalid/foreign room IDs reject the whole selection. Existing closure create API
+still supports single, specific or all physical rooms with close_now or scheduled.
+
+
+Close Online Sale selection: GET /api/v1/admin/hourly/rooms/?room_type_id=2292&close=true
+returns only enabled rooms with no active unexpired close condition. Both close-now
+and future scheduled rooms are excluded. Reopen uses reopen=true instead; sending
+both true returns 400. This pre-date list reflects online-sale configuration;
+existing booking/hold conflicts are checked against the selected closure interval
+on POST closures/. Select All in this filtered UI can submit physical_room_ids
+containing the returned IDs. Root pagination/count apply after filtering.

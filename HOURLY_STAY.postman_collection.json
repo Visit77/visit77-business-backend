@@ -4192,11 +4192,12 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"physical_room\": \"{{physical_room_id}}\",\n  \"closure_mode\": \"close_now\"\n}"
-            }
+            },
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
           },
           "response": [
             {
-              "name": "201 Closed rooms",
+              "name": "201 Created close condition",
               "originalRequest": {
                 "method": "POST",
                 "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
@@ -4217,12 +4218,18 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"physical_room\": \"{{physical_room_id}}\",\n  \"closure_mode\": \"close_now\"\n}"
-                }
+                },
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
               },
               "status": "Created",
               "code": 201,
-              "header": [],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-25T00:00:00+06:30\",\n      \"end_at\": null,\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ]\n}"
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 12,\n      \"physical_room\": 101,\n      \"start_at\": \"2027-01-05T00:00:00+06:30\",\n      \"end_at\": null,\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         },
@@ -4247,12 +4254,13 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ],\n  \"close_all\": false,\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{stay_date}}\",\n  \"end_date\": \"{{stay_date}}\"\n}"
-            }
+              "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ],\n  \"close_all\": false,\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{close_start_date}}\",\n  \"end_date\": \"{{close_end_date}}\"\n}"
+            },
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
           },
           "response": [
             {
-              "name": "201 Closed rooms",
+              "name": "201 Created close condition",
               "originalRequest": {
                 "method": "POST",
                 "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
@@ -4272,13 +4280,19 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ],\n  \"close_all\": false,\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{stay_date}}\",\n  \"end_date\": \"{{stay_date}}\"\n}"
-                }
+                  "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ],\n  \"close_all\": false,\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{close_start_date}}\",\n  \"end_date\": \"{{close_end_date}}\"\n}"
+                },
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
               },
               "status": "Created",
               "code": 201,
-              "header": [],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-25T00:00:00+06:30\",\n      \"end_at\": \"2026-12-26T00:00:00+06:30\",\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ]\n}"
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 12,\n      \"physical_room\": 101,\n      \"start_at\": \"2027-01-05T00:00:00+06:30\",\n      \"end_at\": \"2027-01-08T00:00:00+06:30\",\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         },
@@ -4304,11 +4318,12 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"close_all\": true,\n  \"closure_mode\": \"close_now\"\n}"
-            }
+            },
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
           },
           "response": [
             {
-              "name": "201 Closed rooms",
+              "name": "201 Created close condition",
               "originalRequest": {
                 "method": "POST",
                 "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/",
@@ -4329,12 +4344,18 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"close_all\": true,\n  \"closure_mode\": \"close_now\"\n}"
-                }
+                },
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
               },
               "status": "Created",
               "code": 201,
-              "header": [],
-              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 101,\n      \"start_at\": \"2026-12-25T00:00:00+06:30\",\n      \"end_at\": null,\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ]\n}"
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 12,\n      \"physical_room\": 101,\n      \"start_at\": \"2027-01-05T00:00:00+06:30\",\n      \"end_at\": null,\n      \"note\": \"\",\n      \"is_active\": true\n    }\n  ],\n  \"error\": []\n}"
             }
           ]
         }
@@ -4368,6 +4389,383 @@
               "code": 200,
               "header": [],
               "body": "{\n  \"count\": 0,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel\": {\n      \"core_business_id\": 7536,\n      \"name\": \"Example Hotel\",\n      \"direct_booking_package\": \"ota\"\n    },\n    \"meal_plans\": [],\n    \"room_types\": [],\n    \"availability_calculated\": false,\n    \"availability_url\": \"/api/v1/public/hourly/hotels/7536/availability/\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Per-room closure status and reopen",
+      "item": [
+        {
+          "name": "Rooms with close status",
+          "request": {
+            "method": "GET",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+          },
+          "response": [
+            {
+              "name": "200 Scheduled close",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_selected\": true,\n      \"is_closed\": false,\n      \"close_status\": \"scheduled_close\",\n      \"has_close_condition\": true,\n      \"closure_id\": 12,\n      \"close_condition\": {\n        \"id\": 12,\n        \"closure_mode\": \"scheduled\",\n        \"start_at\": \"2027-01-05T00:00:00+06:30\",\n        \"end_at\": \"2027-01-08T00:00:00+06:30\",\n        \"start_date\": \"2027-01-05\",\n        \"end_date\": \"2027-01-07\",\n        \"note\": \"Maintenance\"\n      }\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Close Online Sale selection - available rooms only",
+          "request": {
+            "method": "GET",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}&close=true",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "description": "Only enabled hourly rooms with no active unexpired close condition. Existing close-now and future scheduled conditions are excluded. Availability here means online-sale configuration; booking conflicts for the chosen closure period are checked on POST closures/."
+          },
+          "response": [
+            {
+              "name": "200 Rooms eligible for closure selection",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}&close=true",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "description": "Only enabled hourly rooms with no active unexpired close condition. Existing close-now and future scheduled conditions are excluded. Availability here means online-sale configuration; booking conflicts for the chosen closure period are checked on POST closures/."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_selected\": true,\n      \"is_closed\": false,\n      \"close_status\": \"available_now\",\n      \"has_close_condition\": false,\n      \"closure_id\": null,\n      \"close_condition\": null\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Room close detail",
+          "request": {
+            "method": "GET",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+          },
+          "response": [
+            {
+              "name": "200 Scheduled close",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 14,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"room_number\": \"S101\",\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double\",\n    \"floor\": \"G\",\n    \"building\": \"Main\",\n    \"status\": \"vacant\",\n    \"hourly_enabled\": true,\n    \"is_selected\": true,\n    \"is_closed\": false,\n    \"close_status\": \"scheduled_close\",\n    \"has_close_condition\": true,\n    \"closure_id\": 12,\n    \"close_condition\": {\n      \"id\": 12,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-05T00:00:00+06:30\",\n      \"end_at\": \"2027-01-08T00:00:00+06:30\",\n      \"start_date\": \"2027-01-05\",\n      \"end_date\": \"2027-01-07\",\n      \"note\": \"Maintenance\"\n    }\n  },\n  \"error\": []\n}"
+            },
+            {
+              "name": "200 Available now",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 14,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"room_number\": \"S101\",\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double\",\n    \"floor\": \"G\",\n    \"building\": \"Main\",\n    \"status\": \"vacant\",\n    \"hourly_enabled\": true,\n    \"is_selected\": true,\n    \"is_closed\": false,\n    \"close_status\": \"available_now\",\n    \"has_close_condition\": false,\n    \"closure_id\": null,\n    \"close_condition\": null\n  },\n  \"error\": []\n}"
+            },
+            {
+              "name": "200 Close now",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/{{physical_room_id}}/",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 14,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 101,\n    \"room_number\": \"S101\",\n    \"room_type_id\": 2292,\n    \"room_type_name\": \"Standard Double\",\n    \"floor\": \"G\",\n    \"building\": \"Main\",\n    \"status\": \"vacant\",\n    \"hourly_enabled\": true,\n    \"is_selected\": true,\n    \"is_closed\": true,\n    \"close_status\": \"close_now\",\n    \"has_close_condition\": true,\n    \"closure_id\": 12,\n    \"close_condition\": {\n      \"id\": 12,\n      \"closure_mode\": \"close_now\",\n      \"start_at\": \"2027-01-05T00:00:00+06:30\",\n      \"end_at\": null,\n      \"start_date\": \"2027-01-05\",\n      \"end_date\": null,\n      \"note\": \"Maintenance\"\n    }\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Reopen selection list",
+          "request": {
+            "method": "GET",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}&reopen=true",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+          },
+          "response": [
+            {
+              "name": "200 Scheduled close",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/rooms/?room_type_id={{room_type_id}}&reopen=true",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 101,\n      \"room_number\": \"S101\",\n      \"room_type_id\": 2292,\n      \"room_type_name\": \"Standard Double\",\n      \"floor\": \"G\",\n      \"building\": \"Main\",\n      \"status\": \"vacant\",\n      \"hourly_enabled\": true,\n      \"is_selected\": true,\n      \"is_closed\": false,\n      \"close_status\": \"scheduled_close\",\n      \"has_close_condition\": true,\n      \"closure_id\": 12,\n      \"close_condition\": {\n        \"id\": 12,\n        \"closure_mode\": \"scheduled\",\n        \"start_at\": \"2027-01-05T00:00:00+06:30\",\n        \"end_at\": \"2027-01-08T00:00:00+06:30\",\n        \"start_date\": \"2027-01-05\",\n        \"end_date\": \"2027-01-07\",\n        \"note\": \"Maintenance\"\n      }\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Reopen selected rooms",
+          "request": {
+            "method": "POST",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/reopen/",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+          },
+          "response": [
+            {
+              "name": "200 Selected conditions removed",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/reopen/",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"physical_room_ids\": [\n    \"{{physical_room_id}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"reopened_room_ids\": [\n      101\n    ],\n    \"reopened_room_count\": 1\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "Reopen all rooms of type",
+          "request": {
+            "method": "POST",
+            "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/reopen/",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"reopen_all\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+          },
+          "response": [
+            {
+              "name": "200 Selected conditions removed",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{booking_base_url}}/api/v1/admin/hourly/closures/reopen/",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"room_type_id\": \"{{room_type_id}}\",\n  \"reopen_all\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Hotel-admin headers required. Room IDs and room_type_id are Booking IDs; core_business_id is the Core business ID. One active unexpired close condition per room. Run individual requests with your own IDs; close examples are alternatives."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"reopened_room_ids\": [\n      101\n    ],\n    \"reopened_room_count\": 1\n  },\n  \"error\": []\n}"
             }
           ]
         }

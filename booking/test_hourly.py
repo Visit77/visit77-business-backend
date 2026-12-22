@@ -482,13 +482,13 @@ class HourlyTests(TestCase):
         self.assertEqual(response.status_code,200,response.data)
         data=response.data['data']
         self.assertEqual(response.data['count'],2)
-        self.assertEqual((data['total_hourly_room_count'],data['total_closed_room_count'],data['total_booking_count']),(2,1,1))
+        self.assertEqual((data['total_hourly_room_count'],data['total_closed_room_count'],data['total_booking_count']),(2,2,1))
         types={r['id']:r for r in data['room_types']}
         self.assertEqual(set(types),{zero.pk,self.room_type.pk})
         self.assertEqual(types[zero.pk]['rooms'],[])
         self.assertEqual((types[zero.pk]['hourly_room_count'],types[zero.pk]['closed_room_count'],types[zero.pk]['booking_count']),(0,0,0))
         card=types[self.room_type.pk]
-        self.assertEqual((card['hourly_room_count'],card['closed_room_count'],card['booking_count']),(2,1,1))
+        self.assertEqual((card['hourly_room_count'],card['closed_room_count'],card['booking_count']),(2,2,1))
         self.assertEqual({r['id'] for r in card['rooms']},{r.pk for r in self.rooms})
         self.assertTrue(all(r['booking_count']==1 for r in card['rooms']))
 

@@ -48,3 +48,49 @@ class HourlyClosureSelectionTests(TestCase):
                               start_date=str(self.day), end_date=str(self.day))
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(HourlyClosure.objects.exists())
+
+    def test_one_condition_even_nonoverlap_and_selective_scheduled_reopen(self):
+        ids = [r.pk for r in self.rooms]
+        response = self.close(physical_room_ids=ids, closure_mode='scheduled',
+                              start_date=str(self.day), end_date=str(self.day))
+        self.assertEqual(response.status_code, 201, response.data)
+        response = self.close(physical_room_ids=[ids[0]], closure_mode='scheduled',
+                              start_date=str(self.day+timedelta(days=5)), end_date=str(self.day+timedelta(days=5)))
+        self.assertEqual(response.status_code, 400)
+        listing = self.client.get(self.base+'rooms/', {'room_type_id':self.room_type.pk,'reopen':True}, **self.headers)
+        self.assertEqual(len(listing.data['data']), len(ids))
+        self.assertEqual(listing.data['data'][0]['close_status'], 'scheduled_close')
+        response = self.post('closures/reopen/', {'physical_room_ids':[ids[0]]})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['reopened_room_ids'], [ids[0]])
+        detail = self.client.get(self.base+f'rooms/{ids[0]}/', **self.headers)
+        self.assertEqual(detail.data['data']['close_status'], 'available_now')
+        self.assertIsNone(detail.data['data']['close_condition'])
+        self.assertEqual(HourlyClosure.objects.filter(is_active=True).count(), len(ids)-1)
+        response = self.post('closures/reopen/', {'room_type_id':self.room_type.pk,'reopen_all':True})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(HourlyClosure.objects.filter(is_active=True).exists())
+
+    def test_close_now_detail_and_foreign_reopen_is_atomic(self):
+        ids = [r.pk for r in self.rooms]
+        self.close(physical_room=ids[0], closure_mode='close_now')
+        detail = self.client.get(self.base+f'rooms/{ids[0]}/', **self.headers)
+        self.assertEqual(detail.data['data']['close_status'], 'close_now')
+        response = self.post('closures/reopen/', {'physical_room_ids':[ids[0],9999999]})
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(HourlyClosure.objects.filter(is_active=True).exists())
+
+    def test_close_selection_list_excludes_now_and_future_closures(self):
+        ids = [r.pk for r in self.rooms]
+        self.close(physical_room=ids[0], closure_mode='scheduled',
+                   start_date=str(self.day), end_date=str(self.day))
+        response = self.client.get(self.base+'rooms/', {'room_type_id': self.room_type.pk, 'close': 'true'}, **self.headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual({r['id'] for r in response.data['data']}, set(ids[1:]))
+        self.assertTrue(all(r['close_status']=='available_now' for r in response.data['data']))
+        self.post('closures/reopen/', {'physical_room_ids':[ids[0]]})
+        self.close(physical_room=ids[0], closure_mode='close_now')
+        response = self.client.get(self.base+'rooms/', {'close': True}, **self.headers)
+        self.assertNotIn(ids[0], [r['id'] for r in response.data['data']])
+        response = self.client.get(self.base+'rooms/', {'close': True, 'reopen': True}, **self.headers)
+        self.assertEqual(response.status_code, 400)

@@ -12,6 +12,7 @@ urlpatterns = [
     path('admin/hourly/rooms/', v.RoomsView.as_view()),
     path('admin/hourly/rooms/<int:pk>/', v.RoomsView.as_view()),
     path('admin/hourly/rooms/<int:pk>/ready/', v.RoomReadyView.as_view()),
+    path('admin/hourly/closures/reopen/', v.ReopenHourlyRoomsView.as_view()),
     path('admin/hourly/closures/', v.ClosuresView.as_view()),
     path('admin/hourly/closures/<int:pk>/', v.ClosuresView.as_view()),
     path('admin/hourly/availability/', v.AdminAvailabilityView.as_view()),

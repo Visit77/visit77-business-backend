@@ -23,6 +23,8 @@ def room_quantity(hotel, *, package_id=None, room_type_id=None):
     closed_ids = set(HourlyClosure.objects.filter(physical_room_id__in=room_ids, is_active=True,
         start_at__lte=now).filter(Q(end_at__isnull=True) | Q(end_at__gt=now))
         .values_list('physical_room_id', flat=True))
+    from booking.hourly_closures import closure_statuses
+    statuses = closure_statuses(rooms, hotel)
     active_reservations = HourlyReservation.objects.filter(physical_room_id__in=room_ids,
         stay__booking__hotel=hotel).filter(
         Q(stay__booking__status=Booking.Status.CHECKED_IN)
@@ -45,6 +47,7 @@ def room_quantity(hotel, *, package_id=None, room_type_id=None):
             'floor': room.floor, 'building': room.building, 'status': room.status,
             'hourly_enabled': True, 'is_selected': True,
             'is_closed': room.pk in closed_ids, 'booking_count': len(booking_ids),
+            **statuses[room.pk],
         })
     cards = []
     for link in links:
@@ -56,12 +59,12 @@ def room_quantity(hotel, *, package_id=None, room_type_id=None):
             'package_id': link.package_id, 'package_name': link.package.name,
             'package_is_active': link.package.is_active,
             'hourly_room_count': len(selected),
-            'closed_room_count': sum(room['is_closed'] for room in selected),
+            'closed_room_count': sum(room['has_close_condition'] for room in selected),
             'booking_count': len(bookings_by_type[link.room_type_id]), 'rooms': selected,
         })
     return {
         'hotel_id': hotel.pk, 'timezone': hotel.timezone,
         'as_of': timezone.localtime(now, ZoneInfo(hotel.timezone)),
-        'total_hourly_room_count': len(rooms), 'total_closed_room_count': len(closed_ids),
+        'total_hourly_room_count': len(rooms), 'total_closed_room_count': sum(s['has_close_condition'] for s in statuses.values()),
         'total_booking_count': len(all_bookings), 'room_types': cards,
     }
