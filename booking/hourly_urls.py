@@ -2,6 +2,7 @@ from django.urls import path
 from booking import hourly_views as v
 
 urlpatterns = [
+    path('admin/hourly/rate-summaries/', v.HourlyHotelRateSummariesView.as_view()),
     path('admin/hourly/hotel-ids/', v.HourlyHotelIdsView.as_view()),
     path('admin/hourly/packages/', v.PackagesView.as_view()),
     path('admin/hourly/packages/<int:pk>/', v.PackagesView.as_view()),

@@ -58,7 +58,8 @@ def discover(data):
         for offer in offers:
             key = (offer['kind'], offer['currency'])
             previous = minima[hotel.pk].get(key)
-            if previous is None or (offer['price'], offer['duration_hours']) < (previous['price'], previous['duration_hours']):
+            rank = lambda item: (item['duration_hours'], item['price']) if item['kind'] == 'hourly' else (item['price'], item['duration_hours'])
+            if previous is None or rank(offer) < rank(previous):
                 minima[hotel.pk][key] = offer
     hotels = []
     for hid, hotel in results.items():

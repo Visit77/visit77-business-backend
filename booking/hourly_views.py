@@ -224,6 +224,9 @@ class RoomsView(AdminHourlyView):
             'room_type_name': r.room_type.name, 'floor': r.floor, 'building': r.building, 'status': r.status,
             'hourly_enabled': r.pk in enabled_ids, 'is_selected': r.pk in enabled_ids,
             'is_closed': r.pk in closed} for r in rooms]
+        if 'is_selected' in request.query_params:
+            selected = serializers.BooleanField().run_validation(request.query_params['is_selected'])
+            rows = [row for row in rows if row['is_selected'] == selected]
         from booking.hourly_closures import closure_statuses
         statuses = closure_statuses(list(rooms), hotel)
         for row in rows:
@@ -237,7 +240,7 @@ class RoomsView(AdminHourlyView):
         elif close_only:
             rows = [row for row in rows if not row['has_close_condition']]
         if pk is not None:
-            get_object_or_404(rooms, pk=pk)
+            get_object_or_404(rooms.filter(pk__in=[row['id'] for row in rows]), pk=pk)
             return success(next(row for row in rows if row['id'] == pk))
         return list_response(request, rows)
 
@@ -741,3 +744,47 @@ class ReopenHourlyRoomsView(AdminHourlyView):
     def post(self, request):
         from booking.hourly_closures import reopen_selection
         return success(reopen_selection(self.hotel(request), request.data))
+
+
+class HourlyHotelRateSummariesView(APIView):
+    permission_classes = [HasBookingAdminKey]
+
+    def post(self, request):
+        ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=5000).run_validation(request.data.get('business_ids'))
+        if 'search' in request.data:
+            from booking.hourly_serializers import AvailabilitySearchSerializer
+            from booking.hourly_search import search
+            raw = dict(request.data['search']) if isinstance(request.data['search'], dict) else {}
+            raw.pop('core_business_ids', None)
+            raw.pop('hotel_id', None)
+            serializer = AvailabilitySearchSerializer(data=raw)
+            serializer.is_valid(raise_exception=True)
+            selection = serializer.validated_data
+            rows = []
+            for start in range(0, len(ids), 200):
+                for hotel in search(dict(selection, core_business_ids=ids[start:start+200])):
+                    room = min(hotel['room_types'], key=lambda room: (room['selected_offer']['grand_total'], room['id']))
+                    offer = room['selected_offer']
+                    kind = selection['kind']
+                    configured = (next(rate for rate in room['rates']['hourly'] if rate['id'] == room['matched_rate_id'])
+                                  if kind == 'hourly' else room['rates'][kind])
+                    rates = {kind: None for kind in ('day', 'night', 'hourly')}
+                    rates[selection['kind']] = {
+                        'kind': selection['kind'], 'currency': offer['currency'],
+                        'price': offer['grand_total'], 'unit_price': offer['unit_price'],
+                        'quantity': offer['quantity'], 'duration_hours': offer['duration_hours'],
+                        'start_at': offer['start_at'], 'end_at': offer['end_at'],
+                        'start_time': configured['start_time'], 'end_time': configured['end_time'],
+                        'available_24_hours': configured['available_24_hours'],
+                        'room_type_id': offer['room_type_id'], 'package_id': offer['package_id'],
+                        'availability_calculated': True,
+                    }
+                    rows.append({'core_business_id': hotel['core_business_id'], 'hourly_stay_rates': rates})
+            return success(rows)
+        from booking.hourly_discovery import discover
+        hotels = discover({'core_business_ids': ids}) if ids else []
+        return success([{'core_business_id': hotel['core_business_id'],
+                         'hourly_stay_rates': {kind: next((dict(offer, availability_calculated=False, unit_price=offer['price'], quantity=1,
+                                 start_at=None, end_at=None, room_type_id=None, package_id=None)
+                             for offer in hotel['from_prices'] if offer['kind'] == kind), None)
+                             for kind in ('day', 'night', 'hourly')}} for hotel in hotels])

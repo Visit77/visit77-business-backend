@@ -94,3 +94,15 @@ class HourlyClosureSelectionTests(TestCase):
         self.assertNotIn(ids[0], [r['id'] for r in response.data['data']])
         response = self.client.get(self.base+'rooms/', {'close': True, 'reopen': True}, **self.headers)
         self.assertEqual(response.status_code, 400)
+
+    def test_room_selection_filters_selected_and_unselected(self):
+        from booking.models import HourlyRoom, PhysicalRoom
+        extra = PhysicalRoom.objects.create(hotel=self.hotel,room_type=self.room_type,room_number='UNSELECTED')
+        url=self.base+'room-selection/'
+        for selected, expected in [('false',{extra.pk}), ('true',{r.pk for r in self.rooms})]:
+            response=self.client.get(url,{'room_type_id':self.room_type.pk,'is_selected':selected},**self.headers)
+            self.assertEqual(response.status_code,200,response.data)
+            self.assertEqual({row['id'] for row in response.data['data']},expected)
+        response=self.client.get(url,{'room_type_id':self.room_type.pk},**self.headers)
+        self.assertEqual(len(response.data['data']),len(self.rooms)+1)
+        self.assertEqual(self.client.get(url,{'is_selected':'bad'},**self.headers).status_code,400)

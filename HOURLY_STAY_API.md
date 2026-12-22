@@ -692,3 +692,49 @@ both true returns 400. This pre-date list reflects online-sale configuration;
 existing booking/hold conflicts are checked against the selected closure interval
 on POST closures/. Select All in this filtered UI can submit physical_room_ids
 containing the returned IDs. Root pagination/count apply after filtering.
+
+
+### Directory hotel-card hourly price summaries
+
+Core directory requests with hourly_available=true, day/night/hourly=true or kind
+include hourly_stay_rates on normal and top-list cards. Each of day/night/hourly
+is a single minimum configured offer object (null when unavailable).
+Day/night entries contain price, currency, start_time/end_time and duration_hours.
+Hourly entries use the shortest offered duration first, then lowest total price for
+that duration: minimum_hours, duration_hours, price, currency, available_24_hours,
+start_time/end_time (null for 24-hour availability). Prices are total session prices,
+not prices per hour. Summaries describe configured offers; dated vacancy still uses
+the directory search filter and actual booking price comes from estimate.
+Core calls authenticated POST /api/v1/admin/hourly/rate-summaries/ with business_ids
+in bulk for returned cards. Both Core and Booking deployments are required.
+
+Directory hourly_stay_rates.day/night/hourly are single objects, not arrays; missing kinds are null.
+
+
+### Directory prices for a dated search
+
+When date/time selection is provided, hourly_stay_rates contains only the selected
+kind, using the minimum available matching selected_offer. Other kinds are null.
+Hourly price matches requested duration (not the configured minimum-hour price).
+Entries include price (total for requested quantity), unit_price, quantity,
+duration_hours, start_at/end_at, start_time/end_time, room_type_id, package_id,
+availability_calculated=true. Day/night use the selected date's real session and
+remaining Day Stay behavior. Occupied/closed rooms are excluded from price selection.
+Without dated selection (all date/time/duration empty), configured summaries remain
+unchanged. Core forwards the validated selection to the internal rate-summaries
+endpoint; deploy both services. Re-estimate at checkout because inventory can change.
+
+
+### Unified directory hourly summary contract
+
+minimum_hours is removed. Both catalog and calculated summaries use duration_hours:
+minimum offered duration without a search, requested/actual duration with a search.
+Both include availability_calculated (false/true), available_24_hours, start_time,
+end_time. start_time/end_time always describe the configured rate window; both are
+null for 24-hour hourly rates, even after a dated search. Actual searched stay times
+are in start_at/end_at (null without a search). Other shared fields: price,
+unit_price, quantity, currency, kind, room_type_id, package_id. Catalog IDs are null.
+
+Hourly availability search now returns available_rooms (integer count), replacing available_room_count in room_types and selected_offer. Estimate/create internal quote fields are unchanged.
+
+GET /api/v1/admin/hourly/room-selection/?room_type_id=2292&is_selected=false returns only active physical rooms not yet enabled for hourly. is_selected=true returns selected rooms; omit to return both. Filtering happens before pagination; invalid Boolean values return 400.

@@ -140,3 +140,37 @@ class HourlyDiscoveryTests(TestCase):
         self.assertEqual(self.client.post(url, payload, format='json', **headers).status_code, 400)
         self.assertFalse(Booking.objects.exists())
         self.directory.assert_not_called()
+
+    def test_rate_summaries_include_minimum_duration_and_session_windows(self):
+        self.rate.prices=[{'hours':3,'price':30000},{'hours':4,'price':40000},
+                          {'hours':5,'price':50000},{'hours':6,'price':20000}]
+        self.rate.save()
+        HourlyRate.objects.create(package=self.package, kind='day', start_time=time(8), end_time=time(17), price=50000)
+        response=self.client.post('/api/v1/admin/hourly/rate-summaries/', {'business_ids':[77,999]},
+                                  format='json', HTTP_X_BOOKING_ADMIN_KEY='hourly-key')
+        self.assertEqual(response.status_code,200,response.data)
+        rates=response.data['data'][0]['hourly_stay_rates']
+        self.assertEqual(rates['hourly']['duration_hours'],3)
+        self.assertEqual(rates['hourly']['price'],30000)
+        self.assertTrue(rates['hourly']['available_24_hours'])
+        self.assertEqual(rates['day']['start_time'],'08:00:00')
+        self.assertEqual(rates['day']['price'],50000)
+        self.assertIsNone(rates['night'])
+
+    def test_rate_summary_matches_searched_duration_and_real_vacancy(self):
+        payload={'business_ids':[77], 'search':self.search}
+        url='/api/v1/admin/hourly/rate-summaries/'
+        response=self.client.post(url,payload,format='json',HTTP_X_BOOKING_ADMIN_KEY='hourly-key')
+        self.assertEqual(response.status_code,200,response.data)
+        rates=response.data['data'][0]['hourly_stay_rates']
+        self.assertEqual(rates['hourly']['price'],30000)
+        self.assertEqual(rates['hourly']['duration_hours'],3)
+        self.assertIsNone(rates['hourly']['start_time'])
+        self.assertIsNone(rates['hourly']['end_time'])
+        self.assertTrue(rates['hourly']['available_24_hours'])
+        self.assertIn('09:00:00', rates['hourly']['start_at'])
+        self.assertTrue(rates['hourly']['availability_calculated'])
+        self.assertIsNone(rates['day'])
+        from booking.models import PhysicalRoom
+        PhysicalRoom.objects.filter(hotel=self.hotel).update(status='occupied')
+        self.assertEqual(self.client.post(url,payload,format='json',HTTP_X_BOOKING_ADMIN_KEY='hourly-key').data['data'],[])

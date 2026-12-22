@@ -1966,8 +1966,11 @@ class PMSAvailableRoomSearchView(APIView):
         hotel = Hotel.objects.filter(core_business_id=core_business_id, is_active=True).first()
         if not hotel:
             raise NotFound("Hotel is not synced in the booking engine.")
-        if hotel.package not in [Hotel.Package.FREE, Hotel.Package.PMS, Hotel.Package.OTA_PMS]:
-            raise PermissionDenied("Available-room search requires a PMS or OTA + PMS package.")
+        if (
+            hotel.package not in [Hotel.Package.FREE, Hotel.Package.PMS, Hotel.Package.OTA_PMS]
+            and not hotel.direct_booking_trial_active
+        ):
+            raise PermissionDenied("Available-room search requires a PMS or OTA + PMS package, or an active PMS trial.")
 
         check_in, check_out = data["check_in"], data["check_out"]
         selected_ids = set(data["selected_room_ids"])

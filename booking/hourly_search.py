@@ -138,8 +138,8 @@ def search(data, *, public=True):
             'max_children': rt.max_children, 'max_occupancy': rt.max_occupancy,
             'package_id': package.pk, 'package_name': package.name,
             'refundable': False, 'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'},
-            'available_room_count': offer['available_room_count'], 'matched_rate_id': rate.pk,
-            'selected_offer': offer, 'booking_selection': booking_selection,
+            'available_rooms': offer['available_room_count'], 'matched_rate_id': rate.pk,
+            'selected_offer': {('available_rooms' if key == 'available_room_count' else key): value for key, value in offer.items()}, 'booking_selection': booking_selection,
             'rates': {'day': next(iter(rates_by_kind['day']), None),
                 'night': next(iter(rates_by_kind['night']), None), 'hourly': rates_by_kind['hourly']},
         })

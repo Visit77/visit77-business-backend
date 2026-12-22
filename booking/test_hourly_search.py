@@ -28,7 +28,7 @@ class HourlySearchTests(TestCase):
         room=self.first_room(response)
         self.assertEqual(response.data['count'],1)
         self.assertEqual(response.data['core_business_ids'],[77])
-        self.assertEqual(room['available_room_count'],2)
+        self.assertEqual(room['available_rooms'],2)
         self.assertEqual(room['matched_rate_id'],self.rate.pk)
         self.assertEqual(room['selected_offer']['grand_total'],30000)
         self.assertEqual(room['rates']['day']['price'],50000)
@@ -75,7 +75,7 @@ class HourlySearchTests(TestCase):
         self.assertEqual(self.request(quantity=2).data['data'],[])
         response=self.request()
         room=self.first_room(response)
-        self.assertEqual(room['available_room_count'],1)
+        self.assertEqual(room['available_rooms'],1)
         data=room['booking_selection']
         response=self.client.post('/api/v1/public/hourly/bookings/',dict(data,contact_name='Guest',contact_phone='09'),format='json')
         self.assertEqual(response.status_code,201,response.data)
@@ -134,21 +134,21 @@ class HourlySearchTests(TestCase):
         booking,booked=HourlyTests.overnight(self)
         RoomAssignment.objects.create(booking_room=booked,physical_room=self.rooms[0])
         room=self.first_room(self.request()) # 09:00–12:30 overlaps overnight noon arrival.
-        self.assertEqual(room['available_room_count'],1)
+        self.assertEqual(room['available_rooms'],1)
         room=self.first_room(self.request(duration_hours=2)) # 09:00–11:30 fits before arrival.
-        self.assertEqual(room['available_room_count'],2)
+        self.assertEqual(room['available_rooms'],2)
         from booking.hourly_services import quote
         selection=room['booking_selection']
         from django.utils.dateparse import parse_datetime
         selection=dict(selection,start_at=parse_datetime(selection['start_at']))
-        self.assertEqual(quote(selection)[0]['available_room_count'],room['available_room_count'])
+        self.assertEqual(quote(selection)[0]['available_room_count'],room['available_rooms'])
 
     def test_unassigned_overnight_capacity_blocks_search_but_ota_count_allotment_does_not(self):
         from booking.test_hourly import HourlyTests
         booking,booked=HourlyTests.overnight(self,quantity=2)
         self.assertEqual(self.request(start_time='14:00').data['data'],[])
         booking.source='ota';booking.inventory_mode='room_type_count';booking.save()
-        self.assertEqual(self.first_room(self.request(start_time='14:00'))['available_room_count'],2)
+        self.assertEqual(self.first_room(self.request(start_time='14:00'))['available_rooms'],2)
 
     def test_day_night_ignore_hourly_fields_before_validation_get_and_post(self):
         for kind in ('day', 'night'):
@@ -196,6 +196,11 @@ class HourlySearchTests(TestCase):
         self.assertEqual(response.data['data']['hotel']['core_business_id'], self.hotel.core_business_id)
         self.assertTrue(response.data['data']['availability_calculated'])
         self.assertTrue(response.data['data']['room_types'][0]['selected_offer'])
+        room = response.data['data']['room_types'][0]
+        self.assertIn('available_rooms', room)
+        self.assertNotIn('available_room_count', room)
+        self.assertIn('available_rooms', room['selected_offer'])
+        self.assertNotIn('available_room_count', room['selected_offer'])
         self.assertEqual(self.client.get('/api/v1/public/hourly/hotels/9999999/availability/',
                                          {'kind': 'day', 'date': self.day.isoformat()}).status_code, 404)
 
