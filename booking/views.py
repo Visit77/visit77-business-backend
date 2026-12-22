@@ -1966,8 +1966,11 @@ class PMSAvailableRoomSearchView(APIView):
         hotel = Hotel.objects.filter(core_business_id=core_business_id, is_active=True).first()
         if not hotel:
             raise NotFound("Hotel is not synced in the booking engine.")
-        if hotel.package not in [Hotel.Package.FREE, Hotel.Package.PMS, Hotel.Package.OTA_PMS]:
-            raise PermissionDenied("Available-room search requires a PMS or OTA + PMS package.")
+        if (
+            hotel.package not in [Hotel.Package.FREE, Hotel.Package.PMS, Hotel.Package.OTA_PMS]
+            and not hotel.direct_booking_trial_active
+        ):
+            raise PermissionDenied("Available-room search requires a PMS or OTA + PMS package, or an active PMS trial.")
 
         check_in, check_out = data["check_in"], data["check_out"]
         selected_ids = set(data["selected_room_ids"])
@@ -3374,9 +3377,10 @@ class RoomBoardView(APIView):
             latest_status_events.setdefault((event.physical_room_id, event.action), event)
 
         active_assignments = RoomAssignment.objects.filter(
+            Q(booking_room__booking__inventory_mode=hotel.inventory_mode)
+            | Q(booking_room__booking__source=Booking.Source.PMS),
             physical_room_id__in=room_ids,
             released_at__isnull=True,
-            booking_room__booking__inventory_mode=hotel.inventory_mode,
             booking_room__booking__status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN],
             booking_room__booking__check_in__lte=target_date,
             booking_room__booking__check_out__gt=target_date,
@@ -3414,9 +3418,10 @@ class RoomBoardView(APIView):
             assignment_by_room[checked_in_assignment.physical_room_id] = checked_in_assignment
 
         future_assignments = RoomAssignment.objects.filter(
+            Q(booking_room__booking__inventory_mode=hotel.inventory_mode)
+            | Q(booking_room__booking__source=Booking.Source.PMS),
             physical_room_id__in=room_ids,
             released_at__isnull=True,
-            booking_room__booking__inventory_mode=hotel.inventory_mode,
             booking_room__booking__status=Booking.Status.CONFIRMED,
             booking_room__booking__check_in__gte=target_date,
         ).select_related(
