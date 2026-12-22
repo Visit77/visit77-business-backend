@@ -3376,10 +3376,13 @@ class RoomBoardView(APIView):
         ).order_by("-created_at", "-id"):
             latest_status_events.setdefault((event.physical_room_id, event.action), event)
 
+        # PMS reservations always use physical assignments, independently of
+        # the hotel's OTA inventory mode (including after a mode change).
         active_assignments = RoomAssignment.objects.filter(
+            Q(booking_room__booking__inventory_mode=hotel.inventory_mode)
+            | Q(booking_room__booking__source=Booking.Source.PMS),
             physical_room_id__in=room_ids,
             released_at__isnull=True,
-            booking_room__booking__inventory_mode=hotel.inventory_mode,
             booking_room__booking__status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN],
             booking_room__booking__check_in__lte=target_date,
             booking_room__booking__check_out__gt=target_date,
@@ -3417,9 +3420,10 @@ class RoomBoardView(APIView):
             assignment_by_room[checked_in_assignment.physical_room_id] = checked_in_assignment
 
         future_assignments = RoomAssignment.objects.filter(
+            Q(booking_room__booking__inventory_mode=hotel.inventory_mode)
+            | Q(booking_room__booking__source=Booking.Source.PMS),
             physical_room_id__in=room_ids,
             released_at__isnull=True,
-            booking_room__booking__inventory_mode=hotel.inventory_mode,
             booking_room__booking__status=Booking.Status.CONFIRMED,
             booking_room__booking__check_in__gte=target_date,
         ).select_related(
