@@ -153,7 +153,7 @@ def quote_for_rate(data, package, rate, room_type, *, lock=False, inventory=None
     if data['quantity'] > capacity:
         raise ValidationError({'quantity': f'Only {capacity} rooms are available for this interval.'})
     selected = [r for r in rooms if not requested or r.pk in requested][:data['quantity']]
-    payload = {'hotel_id': package.hotel_id, 'package_id': package.pk, 'room_type_id': room_type.pk,
+    payload = {'hotel_id': package.hotel_id, 'core_business_id': package.hotel.core_business_id, 'package_id': package.pk, 'room_type_id': room_type.pk,
         'rate_type': kind, 'hourly_rate_id': rate.pk if kind == 'hourly' else None,
         'start_at': start.isoformat(), 'end_at': end.isoformat(), 'blocked_until': blocked_until.isoformat(),
         'duration_hours': (end - start).total_seconds() / 3600, 'quantity': data['quantity'],
@@ -280,7 +280,7 @@ def stay_payload(stay, *, public=False, include_invoices=False):
         guests = guests.prefetch_related('identity_documents')
     guest_data = GuestSerializer(sorted(guests, key=lambda guest: guest.pk), many=True).data
     data = {'id': str(b.pk), 'booking_code': b.booking_code, 'public_token': str(b.public_token),
-        'hotel_id': b.hotel_id, 'package_id': stay.package_id, 'room_type_id': stay.room_type_id,
+        'hotel_id': b.hotel_id, 'core_business_id': b.hotel.core_business_id, 'package_id': stay.package_id, 'room_type_id': stay.room_type_id,
         'room_type_name': stay.room_type.name, 'rate_type': stay.rate_snapshot['rate_type'],
         'start_at': stay.start_at, 'end_at': stay.end_at, 'blocked_until': stay.blocked_until,
         'quantity': stay.quantity, 'status': b.status, 'hold_expires_at': b.hold_expires_at,

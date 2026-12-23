@@ -133,7 +133,8 @@ class HourlyBookingRoomSerializer(serializers.Serializer):
 
 
 class EstimateSerializer(serializers.Serializer):
-    hotel_id = serializers.IntegerField(min_value=1)
+    core_business_id = serializers.IntegerField(min_value=1, required=False)
+    hotel_id = serializers.IntegerField(min_value=1, required=False)
     package_id = serializers.IntegerField(min_value=1, required=False)
     room_type_id = serializers.IntegerField(min_value=1, required=False)
     rate_type = serializers.ChoiceField(choices=['day', 'night', 'hourly'])
@@ -146,6 +147,16 @@ class EstimateSerializer(serializers.Serializer):
     guests = RequestedGuestSerializer(many=True, required=False, default=list)
 
     def validate(self, attrs):
+        business_id = attrs.get('core_business_id')
+        if business_id is not None:
+            from django.shortcuts import get_object_or_404
+            from booking.models import Hotel
+            hotel = get_object_or_404(Hotel, core_business_id=business_id, is_active=True)
+            if attrs.get('hotel_id') is not None and attrs['hotel_id'] != hotel.pk:
+                raise serializers.ValidationError({'core_business_id': 'Hotel identifiers do not match.'})
+            attrs['hotel_id'] = hotel.pk
+        elif not attrs.get('hotel_id'):
+            raise serializers.ValidationError({'core_business_id': 'This field is required.'})
         rooms = attrs.get('rooms')
         if rooms is not None:
             if any(key in self.initial_data for key in ('package_id', 'room_type_id', 'physical_room_ids', 'hourly_rate_id', 'quantity')):

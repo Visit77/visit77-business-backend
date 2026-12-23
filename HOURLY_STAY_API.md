@@ -312,7 +312,7 @@ POST /api/v1/public/hourly/estimate/
 
 ```json
 {
-  "hotel_id": 5,
+  "core_business_id": 7529,
   "package_id": 1,
   "room_type_id": 2292,
   "rate_type": "hourly",
@@ -745,7 +745,7 @@ Public and admin `POST hourly/estimate/` and `POST hourly/bookings/` accept the 
 
 ```json
 {
-  "hotel_id": 5,
+  "core_business_id": 7529,
   "rate_type": "hourly",
   "start_at": "2027-01-15T13:00:00+06:30",
   "duration_hours": 3,
@@ -767,3 +767,8 @@ Public multi-type booking responses expose per-type `rooms[]`; `booking_rooms[]`
 Import the collection folder **Hourly multiple room types - OTA style rooms[]** for estimate/create/detail requests with complete saved JSON responses. Set `second_room_type_id` and existing package/rate/start variables before sending. The existing public AYA payment request pays this booking's full invoice.
 
 No additional database migration is required for this change. Selections are frozen in the existing hourly stay rate snapshot.
+
+
+### Business identifier for hourly estimate/create
+
+Use `core_business_id` in public hourly estimate and booking request bodies, matching OTA. The service resolves it to the active Booking hotel internally. `hotel_id` remains a legacy alias; supplying conflicting identifiers returns 400. Unknown/inactive businesses return 404. Admin estimate/create always use the authenticated `X-Booking-Business-ID` header scope, overriding body identifiers. Estimate and booking responses include `core_business_id` alongside the existing `hotel_id`.

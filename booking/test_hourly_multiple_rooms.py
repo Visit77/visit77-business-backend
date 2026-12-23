@@ -127,3 +127,25 @@ class HourlyMultipleRoomTests(TestCase):
             checked=self.post(f'bookings/{booking.pk}/check-out/',{})
             self.assertEqual(checked.status_code,200,checked.data)
             self.assertEqual(PhysicalRoom.objects.filter(hotel=self.hotel,status='cleaning').count(),3)
+
+    def test_public_core_business_id_resolves_hotel_for_estimate_and_create(self):
+        selection = dict(self.selection, core_business_id=self.hotel.core_business_id)
+        del selection['hotel_id']
+        estimate = self.client.post('/api/v1/public/hourly/estimate/', selection, format='json')
+        self.assertEqual(estimate.status_code, 200, estimate.data)
+        self.assertEqual(estimate.data['data']['core_business_id'], self.hotel.core_business_id)
+        response = self.client.post('/api/v1/public/hourly/bookings/', dict(selection, **self.contact), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['data']['core_business_id'], self.hotel.core_business_id)
+        self.assertEqual(Booking.objects.get(pk=response.data['data']['id']).hotel_id, self.hotel.pk)
+
+    def test_conflicting_business_and_hotel_ids_rejected(self):
+        selection = dict(self.selection, core_business_id=self.hotel.core_business_id, hotel_id=self.hotel.pk + 999)
+        response = self.client.post('/api/v1/public/hourly/estimate/', selection, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_admin_business_scope_overrides_body_identifiers(self):
+        selection = dict(self.selection, core_business_id=999999, hotel_id=999999)
+        response = self.post('estimate/', selection)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['core_business_id'], self.hotel.core_business_id)

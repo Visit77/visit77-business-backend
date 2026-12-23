@@ -376,7 +376,9 @@ class AdminEstimateView(AdminHourlyView):
         if pk is not None:
             raise MethodNotAllowed(request.method)
         data = dict(request.data)
-        data['hotel_id'] = self.hotel(request).pk
+        hotel = self.hotel(request)
+        data['hotel_id'] = hotel.pk
+        data['core_business_id'] = hotel.core_business_id
         serializer = EstimateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         return success(quote(serializer.validated_data)[0])
@@ -445,7 +447,9 @@ class BookingsView(AdminHourlyView):
         if pk is not None:
             raise MethodNotAllowed(request.method)
         data = dict(request.data)
-        data['hotel_id'] = self.hotel(request).pk
+        hotel = self.hotel(request)
+        data['hotel_id'] = hotel.pk
+        data['core_business_id'] = hotel.core_business_id
         serializer = StayCreateSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         key = request.headers.get('Idempotency-Key')
