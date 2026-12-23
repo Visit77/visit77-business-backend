@@ -738,3 +738,32 @@ unit_price, quantity, currency, kind, room_type_id, package_id. Catalog IDs are 
 Hourly availability search now returns available_rooms (integer count), replacing available_room_count in room_types and selected_offer. Estimate/create internal quote fields are unchanged.
 
 GET /api/v1/admin/hourly/room-selection/?room_type_id=2292&is_selected=false returns only active physical rooms not yet enabled for hourly. is_selected=true returns selected rooms; omit to return both. Filtering happens before pagination; invalid Boolean values return 400.
+
+## Multiple room types in one hourly booking
+
+Public and admin `POST hourly/estimate/` and `POST hourly/bookings/` accept the OTA-style `rooms[]` selection below. Adult/children counts are not required. Booking creation additionally takes the existing contact fields and optional `guests[]`. Send the same guests to estimate and create when charges depend on guest count.
+
+```json
+{
+  "hotel_id": 5,
+  "rate_type": "hourly",
+  "start_at": "2027-01-15T13:00:00+06:30",
+  "duration_hours": 3,
+  "rooms": [
+    {"package_id": 1, "room_type_id": 2292, "hourly_rate_id": 3, "quantity": 2},
+    {"package_id": 1, "room_type_id": 2293, "hourly_rate_id": 3, "quantity": 1}
+  ]
+}
+```
+
+Each row selects one distinct room type. Maximum total quantity is 20. Use one common stay kind, interval and currency; selected day/night rates must resolve to identical session times. Do not combine `rooms[]` with the legacy top-level package/type/rate/quantity fields. Legacy single-type requests remain supported. Admin requests may include `physical_room_ids` inside each row; public requests may not.
+
+All requested rooms are reserved atomically: an unavailable row rejects the entire booking. One booking has one invoice and one payment for the combined amount. Estimate and creation apply the hotel's existing **OTA invoice charge configuration**, once across the combined room subtotal. Fixed per-room/per-guest/per-night charges count this session as one stay unit, using total room quantity and supplied guest count (minimum one). They do not multiply by hourly duration. Taxes, service charges and MMK rounding use the shared invoice arithmetic.
+
+For example, three rooms at MMK30,000 each produce room total MMK90,000. With 10% tax, 5% service and MMK100 per room, service total is MMK4,800, tax is MMK9,000 and grand total is MMK103,800. These charges must be configured on the hotel; request bodies cannot set prices or fees.
+
+Public multi-type booking responses expose per-type `rooms[]`; `booking_rooms[]` also carries the frozen selections. Admin `rooms[]` continues to identify allocated physical rooms. Responses include the shared invoice representation, charge groups and descriptions. Invoice and receipt PDFs show actual session dates/times and each room type's quantity and price. Existing AYA checkout, confirmation, hold restoration and check-in/out operate on the entire booking. These bookings remain non-refundable.
+
+Import the collection folder **Hourly multiple room types - OTA style rooms[]** for estimate/create/detail requests with complete saved JSON responses. Set `second_room_type_id` and existing package/rate/start variables before sending. The existing public AYA payment request pays this booking's full invoice.
+
+No additional database migration is required for this change. Selections are frozen in the existing hourly stay rate snapshot.

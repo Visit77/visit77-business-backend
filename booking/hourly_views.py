@@ -423,7 +423,7 @@ class BookingsView(AdminHourlyView):
     def get(self, request, pk=None):
         qs = HourlyStay.objects.filter(booking__hotel=self.hotel(request)).select_related('booking', 'room_type').prefetch_related('booking__guests__identity_documents')
         if pk:
-            return success(stay_payload(get_object_or_404(qs, booking_id=pk)))
+            return success(stay_payload(get_object_or_404(qs, booking_id=pk), include_invoices=True))
         search = request.query_params.get('search', '').strip()
         if search:
             qs = qs.filter(Q(booking__booking_code__icontains=search) | Q(booking__contact_name__icontains=search) |
@@ -452,7 +452,7 @@ class BookingsView(AdminHourlyView):
         if key and len(key) > 128:
             raise ValidationError('Idempotency-Key is too long.')
         stay, created = create_stay(serializer.validated_data, key)
-        return success(stay_payload(stay), status=201 if created else 200)
+        return success(stay_payload(stay, include_invoices=True), status=201 if created else 200)
 
 
 class PublicBookingsView(APIView):
@@ -460,21 +460,22 @@ class PublicBookingsView(APIView):
 
     def get(self, request, public_token):
         return success(stay_payload(get_object_or_404(HourlyStay.objects.select_related('booking', 'room_type'),
-            booking__public_token=public_token), public=True))
+            booking__public_token=public_token), public=True, include_invoices=True))
 
     def post(self, request, public_token=None):
         if public_token is not None:
             raise MethodNotAllowed(request.method)
         serializer = StayCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if serializer.validated_data.get('physical_room_ids'):
+        if serializer.validated_data.get('physical_room_ids') or any(
+            row.get('physical_room_ids') for row in serializer.validated_data.get('rooms', [])):
             raise ValidationError('Physical room selection is available to hotel admins only.')
         key = request.headers.get('Idempotency-Key')
         if key and len(key) > 128:
             raise ValidationError('Idempotency-Key is too long.')
         require_public_hotel(serializer.validated_data['hotel_id'])
         stay, created = create_stay(serializer.validated_data, key)
-        return success(stay_payload(stay, public=True), status=201 if created else 200)
+        return success(stay_payload(stay, public=True, include_invoices=True), status=201 if created else 200)
 
 
 class BookingActionView(AdminHourlyView):
@@ -529,7 +530,7 @@ class PublicCancelView(APIView):
         from booking.services import cancel_booking
         cancel_booking(booking)
         booking.refresh_from_db()
-        return success(stay_payload(booking.hourly_stay, public=True))
+        return success(stay_payload(booking.hourly_stay, public=True, include_invoices=True))
 
 
 class RevenueView(AdminHourlyView):
@@ -557,7 +558,7 @@ class PublicPaymentView(APIView):
         from booking.views import PublicAYAPaymentView
         response = PublicAYAPaymentView().post(request, public_token)
         stay.booking.refresh_from_db()
-        return success({'booking': stay_payload(stay, public=True), 'checkout': response.data['data']['checkout']})
+        return success({'booking': stay_payload(stay, public=True, include_invoices=True), 'checkout': response.data['data']['checkout']})
 
 
 class NotificationsView(AdminHourlyView):

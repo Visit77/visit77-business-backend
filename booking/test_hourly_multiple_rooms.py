@@ -1,0 +1,129 @@
+from datetime import timedelta
+from decimal import Decimal
+from django.test import TestCase, override_settings
+from booking.models import (RoomType, PhysicalRoom, HourlyRoom, HourlyPackageRoomType,
+                            Booking, HourlyStay, Invoice, Payment)
+from booking.hourly_services import restore_hourly_hold
+from booking.serializers import InvoiceSerializer
+
+
+@override_settings(BOOKING_ADMIN_API_KEY='hourly-key',BOOKING_REQUIRE_BUSINESS_SCOPE=True)
+class HourlyMultipleRoomTests(TestCase):
+    def setUp(self):
+        from booking.test_hourly import HourlyTests
+        HourlyTests.setUp(self)
+        self.other=RoomType.objects.create(hotel=self.hotel,core_room_type_id=88,name='Deluxe')
+        HourlyPackageRoomType.objects.create(package=self.package,room_type=self.other)
+        self.extra=PhysicalRoom.objects.create(hotel=self.hotel,room_type=self.other,room_number='D1')
+        HourlyRoom.objects.create(physical_room=self.extra)
+        self.selection={'hotel_id':self.hotel.pk,'rate_type':'hourly','start_at':self.start.isoformat(),
+                        'duration_hours':3,'rooms':[
+                            {'package_id':self.package.pk,'room_type_id':self.room_type.pk,'hourly_rate_id':self.rate.pk,'quantity':2},
+                            {'package_id':self.package.pk,'room_type_id':self.other.pk,'hourly_rate_id':self.rate.pk,'quantity':1}]}
+        self.contact={'contact_name':'Guest','contact_phone':'09'}
+        self.hotel.ota_invoice_charges={'taxes':[{'title':'Tax','mode':'percentage','value':'10'}],
+            'service_charges':[{'title':'Service charge','mode':'percentage','value':'5'},
+                              {'title':'Per room','mode':'fixed','value':'100','calculation_basis':'per_room_per_night'}]}
+        self.hotel.save()
+
+    def post(self,path,data,**extra):
+        return self.client.post(self.base+path,data,format='json',**self.headers,**extra)
+
+    def test_estimate_booking_invoice_and_guest_details_agree(self):
+        estimate=self.post('estimate/',self.selection)
+        self.assertEqual(estimate.status_code,200,estimate.data)
+        quote=estimate.data['data']
+        self.assertEqual(quote['quantity'],3)
+        self.assertEqual(quote['room_total'],90000)
+        self.assertEqual(quote['service_charge_total'],4800)
+        self.assertEqual(quote['tax_total'],9000)
+        self.assertEqual(quote['grand_total'],103800)
+        response=self.post('bookings/',dict(self.selection,**self.contact),HTTP_IDEMPOTENCY_KEY='multi-test')
+        self.assertEqual(response.status_code,201,response.data)
+        booking=Booking.objects.get(pk=response.data['data']['id'])
+        stay=booking.hourly_stay
+        self.assertEqual(stay.quantity,3)
+        self.assertEqual(stay.reservations.count(),3)
+        self.assertEqual(set(stay.reservations.values_list('physical_room__room_type_id',flat=True)),{self.room_type.pk,self.other.pk})
+        invoice=booking.invoices.get()
+        self.assertEqual(invoice.total,Decimal('103800'))
+        self.assertEqual(invoice.total,booking.grand_total)
+        data=InvoiceSerializer(invoice).data
+        self.assertEqual(len(data['charge_groups']['room_charges']['lines']),2)
+        self.assertEqual(data['invoice_details']['room_count'],3)
+        self.assertEqual(data['invoice_details']['stay_type'],'hourly')
+        from booking.booking_services.receipt import build_invoice_snapshot, render_invoice_pdf
+        snapshot = build_invoice_snapshot(invoice)
+        self.assertEqual(len(snapshot['booking']['rooms']), 2)
+        self.assertEqual(snapshot['booking']['stay_type'], 'hourly')
+        self.assertIn('Hourly Stay:', snapshot['booking']['stay_period_text'])
+        self.assertTrue(render_invoice_pdf(snapshot).startswith(b'%PDF'))
+        again=self.post('bookings/',dict(self.selection,**self.contact),HTTP_IDEMPOTENCY_KEY='multi-test')
+        self.assertEqual(again.status_code,200)
+        self.assertEqual(booking.invoices.count(),1)
+        self.assertEqual(booking.guests.count(),1)
+        token=booking.public_token
+        detail=self.client.get(f'/api/v1/public/hourly/bookings/{token}/')
+        self.assertEqual(len(detail.data['data']['rooms']),2)
+
+    def test_one_unavailable_type_rejects_whole_booking(self):
+        self.extra.status='occupied';self.extra.save()
+        response=self.post('bookings/',dict(self.selection,**self.contact))
+        self.assertEqual(response.status_code,400,response.data)
+        self.assertFalse(Booking.objects.exists())
+        self.assertFalse(HourlyStay.objects.exists())
+        self.assertFalse(Invoice.objects.exists())
+
+    def test_duplicate_types_and_mixed_request_shapes_rejected(self):
+        for data in [dict(self.selection,rooms=[self.selection['rooms'][0]]*2),
+                     dict(self.selection,room_type_id=self.room_type.pk),
+                     dict(self.selection,quantity=3)]:
+            self.assertEqual(self.post('estimate/',data).status_code,400)
+
+    def test_restore_expired_hold_reallocates_all_room_types(self):
+        response=self.post('bookings/',dict(self.selection,**self.contact))
+        self.assertEqual(response.status_code,201,response.data)
+        booking=Booking.objects.get(pk=response.data['data']['id'])
+        booking.status='expired';booking.save()
+        restore_hourly_hold(booking)
+        self.assertEqual(booking.hourly_stay.reservations.count(),3)
+        self.assertEqual(set(booking.hourly_stay.reservations.values_list('physical_room__room_type_id',flat=True)),{self.room_type.pk,self.other.pk})
+
+    def test_no_adults_children_required_and_guest_charge_count_matches(self):
+        self.hotel.ota_invoice_charges={'taxes':[], 'service_charges':[{'title':'Guest fee','mode':'fixed','value':'100','calculation_basis':'per_guest_per_night'}]}
+        self.hotel.save()
+        guests=[{'name':'A','phone':'09','is_primary':True},{'name':'B','phone':'08'}]
+        selection=dict(self.selection,guests=guests)
+        estimate=self.post('estimate/',selection)
+        self.assertEqual(estimate.status_code,200,estimate.data)
+        self.assertEqual(estimate.data['data']['grand_total'],90200)
+        response=self.post('bookings/',dict(selection,**self.contact))
+        self.assertEqual(response.status_code,201,response.data)
+        self.assertEqual(response.data['data']['grand_total'],90200)
+
+    def test_public_nested_physical_selection_is_forbidden(self):
+        import copy
+        data=copy.deepcopy(self.selection)
+        data['rooms'][0]['physical_room_ids']=[r.pk for r in self.rooms]
+        response=self.client.post('/api/v1/public/hourly/bookings/',dict(data,**self.contact),format='json')
+        self.assertEqual(response.status_code,400,response.data)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_payment_checkin_checkout_apply_to_entire_booking(self):
+        from unittest.mock import patch
+        response=self.post('bookings/',dict(self.selection,**self.contact))
+        self.assertEqual(response.status_code,201,response.data)
+        self.assertEqual(len(response.data['data']['invoices']),1)
+        booking=Booking.objects.get(pk=response.data['data']['id'])
+        paid=self.post(f'bookings/{booking.pk}/payments/',{'amount':'103800','provider':'cash'})
+        self.assertEqual(paid.status_code,200,paid.data)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status,'confirmed')
+        self.assertEqual(booking.payments.count(),1)
+        with patch('django.utils.timezone.now',return_value=self.start+timedelta(minutes=1)):
+            checked=self.post(f'bookings/{booking.pk}/check-in/',{})
+            self.assertEqual(checked.status_code,200,checked.data)
+            self.assertEqual(PhysicalRoom.objects.filter(hotel=self.hotel,status='occupied').count(),3)
+            checked=self.post(f'bookings/{booking.pk}/check-out/',{})
+            self.assertEqual(checked.status_code,200,checked.data)
+            self.assertEqual(PhysicalRoom.objects.filter(hotel=self.hotel,status='cleaning').count(),3)

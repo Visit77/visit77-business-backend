@@ -1,4 +1,5 @@
 from io import BytesIO
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -382,6 +383,25 @@ def _build_document_snapshot(
             "footer_text": "Powered by Visit77" if is_pms else "",
         },
     }
+    if booking.source == booking.Source.HOURLY:
+        stay = booking.hourly_stay
+        local_zone = ZoneInfo(booking.hotel.timezone or "Asia/Yangon")
+        start = stay.start_at.astimezone(local_zone)
+        end = stay.end_at.astimezone(local_zone)
+        selections = stay.rate_snapshot.get("rooms") or [stay.rate_snapshot]
+        label = {"day": "Day Stay", "night": "Night Stay", "hourly": "Hourly Stay"}[stay.rate_snapshot["rate_type"]]
+        snapshot["booking"].update({
+            "check_in": start.date().isoformat(),
+            "check_out": end.date().isoformat(),
+            "start_at": start.isoformat(),
+            "end_at": end.isoformat(),
+            "stay_type": stay.rate_snapshot["rate_type"],
+            "duration_hours": stay.rate_snapshot["duration_hours"],
+            "room_count": stay.quantity,
+            "stay_period_text": f"{label}: {start:%Y-%m-%d %H:%M} - {end:%Y-%m-%d %H:%M}",
+            "rooms": [{"room_type": row.get("room_type_name", stay.room_type.name),
+                       "quantity": row["quantity"], "extra_beds": 0} for row in selections],
+        })
     if payment is not None:
         snapshot["pending_charge_groups"] = _snapshot_json_value(
             pending_charge_groups or {}
@@ -596,7 +616,7 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
         ("Email Address", guest["email"]),
         ("", ""),
         ("Hotel Name", booking["hotel_name"]),
-        ("Stay Period", f"{booking['check_in']} - {booking['check_out']} ({booking['nights']} night(s))"),
+        ("Stay Period", booking.get("stay_period_text") or f"{booking['check_in']} - {booking['check_out']} ({booking['nights']} night(s))"),
         ("Contact Phone", booking.get("hotel_phone", "")),
         ("Email Address", booking.get("hotel_email", "")),
     ]

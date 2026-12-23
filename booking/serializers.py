@@ -2572,7 +2572,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             ),
             Decimal("0"),
         )
-        return {
+        details = {
             "booking_code": booking.booking_code,
             "hotel": {
                 "name": booking.hotel.name,
@@ -2605,6 +2605,19 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "amount_due": money(obj.balance),
             "refund_policy": booking.cancellation_policy_snapshot,
         }
+
+        if booking.source == Booking.Source.HOURLY:
+            stay = booking.hourly_stay
+            from zoneinfo import ZoneInfo
+            local_start = stay.start_at.astimezone(ZoneInfo(booking.hotel.timezone))
+            local_end = stay.end_at.astimezone(ZoneInfo(booking.hotel.timezone))
+            details.update(check_in=local_start.date(), check_out=local_end.date(),
+                check_in_time=local_start.time(), check_out_time=local_end.time(),
+                stay_type=stay.rate_snapshot['rate_type'], start_at=stay.start_at, end_at=stay.end_at,
+                duration_hours=(stay.end_at-stay.start_at).total_seconds()/3600,
+                room_count=stay.quantity,
+                rooms=stay.rate_snapshot.get('rooms') or [dict(stay.rate_snapshot, rooms=None)])
+        return details
 
     class Meta:
         model = Invoice

@@ -124,16 +124,42 @@ class AwareDateTimeField(serializers.DateTimeField):
         return super().to_internal_value(value)
 
 
-class EstimateSerializer(serializers.Serializer):
-    hotel_id = serializers.IntegerField(min_value=1)
+class HourlyBookingRoomSerializer(serializers.Serializer):
     package_id = serializers.IntegerField(min_value=1)
     room_type_id = serializers.IntegerField(min_value=1)
+    hourly_rate_id = serializers.IntegerField(min_value=1, required=False)
+    quantity = serializers.IntegerField(min_value=1, max_value=20, default=1)
+    physical_room_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, allow_empty=False)
+
+
+class EstimateSerializer(serializers.Serializer):
+    hotel_id = serializers.IntegerField(min_value=1)
+    package_id = serializers.IntegerField(min_value=1, required=False)
+    room_type_id = serializers.IntegerField(min_value=1, required=False)
     rate_type = serializers.ChoiceField(choices=['day', 'night', 'hourly'])
     hourly_rate_id = serializers.IntegerField(min_value=1, required=False)
     start_at = AwareDateTimeField()
     duration_hours = serializers.IntegerField(min_value=1, max_value=6, required=False)
     quantity = serializers.IntegerField(min_value=1, max_value=20, default=1)
     physical_room_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, allow_empty=False)
+    rooms = HourlyBookingRoomSerializer(many=True, required=False, allow_empty=False, max_length=20)
+    guests = RequestedGuestSerializer(many=True, required=False, default=list)
+
+    def validate(self, attrs):
+        rooms = attrs.get('rooms')
+        if rooms is not None:
+            if any(key in self.initial_data for key in ('package_id', 'room_type_id', 'physical_room_ids', 'hourly_rate_id', 'quantity')):
+                raise serializers.ValidationError('Use rooms[] or the legacy single-room fields, not both.')
+            ids = [room['room_type_id'] for room in rooms]
+            if len(ids) != len(set(ids)):
+                raise serializers.ValidationError({'rooms': 'Combine duplicate room types using quantity.'})
+            if sum(room['quantity'] for room in rooms) > 20:
+                raise serializers.ValidationError({'rooms': 'A booking supports at most 20 physical rooms.'})
+            if attrs['rate_type'] == 'hourly' and (not attrs.get('duration_hours') or any(not room.get('hourly_rate_id') for room in rooms)):
+                raise serializers.ValidationError('Hourly rooms require hourly_rate_id and a shared duration_hours.')
+        elif not attrs.get('package_id') or not attrs.get('room_type_id'):
+            raise serializers.ValidationError('Provide rooms[] or package_id and room_type_id.')
+        return attrs
 
 
 class StayCreateSerializer(EstimateSerializer):

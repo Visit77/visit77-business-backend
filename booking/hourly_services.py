@@ -79,6 +79,8 @@ def available_rooms(room_type, start, end, *, lock=False, exclude_stay=None):
 
 
 def quote(data, *, lock=False):
+    if data.get('rooms'):
+        return quote_many(data, lock=lock)
     try:
         package = HourlyPackage.objects.select_related('hotel').get(pk=data['package_id'], hotel_id=data['hotel_id'],
             is_active=True, hotel__is_active=True)
@@ -102,7 +104,7 @@ def quote(data, *, lock=False):
 def rate_terms(data, package, rate):
     kind = rate.kind
     start = data['start_at'].astimezone(ZoneInfo(package.hotel.timezone))
-    now = timezone.now().astimezone(start.tzinfo)
+    now = data.get('_quote_now', timezone.now()).astimezone(start.tzinfo)
     if kind == 'day':
         session_start = datetime.combine(start.date(), rate.start_time, tzinfo=start.tzinfo)
         session_end = datetime.combine(start.date(), rate.end_time, tzinfo=start.tzinfo)
@@ -159,7 +161,55 @@ def quote_for_rate(data, package, rate, room_type, *, lock=False, inventory=None
         'room_total': price * data['quantity'], 'tax_total': Decimal('0'),
         'grand_total': price * data['quantity'], 'breakfast_included': rate.breakfast_included,
         'refundable': False, 'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'}}
+    from booking.hourly_booking_pricing import room_description, price_summary
+    payload['description'] = room_description(room_type, payload)
+    payload['room_type_name'] = room_type.name
+    payload.update(price_summary(package.hotel, [payload], guest_count=len(data.get('guests') or []) or 1))
     return payload, package, rate, room_type, selected
+
+
+def quote_many(data, *, lock=False):
+    from booking.hourly_booking_pricing import price_summary
+    if len({row['room_type_id'] for row in data['rooms']}) != len(data['rooms']):
+        raise ValidationError({'rooms':'Combine duplicate room types using quantity.'})
+    selections=[]
+    data=dict(data, _quote_now=timezone.now())
+    for row in data['rooms']:
+        selection={key:value for key,value in data.items() if key not in ('rooms','quantity')}
+        selection.update(row)
+        selections.append(quote(selection,lock=lock))
+    first=selections[0]
+    currencies={result[0]['currency'] for result in selections}
+    intervals={(result[0]['start_at'],result[0]['end_at']) for result in selections}
+    # One booking is checked in/out together, so selections share a session.
+    if len(currencies)!=1 or len(intervals)!=1:
+        raise ValidationError({'rooms':'All rooms must use the same currency and stay start/end times.'})
+    rows=[result[0] for result in selections]
+    payload=dict(first[0])
+    payload['rooms']=rows
+    payload.update(price_summary(first[1].hotel,rows,guest_count=len(data.get('guests') or []) or 1))
+    payload['blocked_until']=max(row['blocked_until'] for row in rows)
+    payload['cleaning_minutes']=max(row['cleaning_minutes'] for row in rows)
+    # All rooms remain reserved through the aggregate cleaning deadline.
+    # Recheck shorter-buffer packages so the shared deadline cannot hide conflicts.
+    for index, result in enumerate(selections):
+        if result[0]['blocked_until'] == payload['blocked_until']:
+            continue
+        candidates, unassigned = available_rooms(result[3],
+            datetime.fromisoformat(payload['start_at']),
+            datetime.fromisoformat(payload['blocked_until']), lock=lock)
+        row = data['rooms'][index]
+        requested = row.get('physical_room_ids')
+        if len(candidates) - unassigned < row['quantity']:
+            raise ValidationError({'rooms': 'Insufficient rooms through the shared cleaning deadline.'})
+        if requested and not set(requested).issubset({room.pk for room in candidates}):
+            raise ValidationError({'rooms': 'Selected rooms conflict with the shared cleaning deadline.'})
+        selections[index] = (*result[:4],
+            [room for room in candidates if not requested or room.pk in requested][:row['quantity']])
+    selected=[room for result in selections for room in result[4]]
+    if len({room.pk for room in selected})!=len(selected):
+        raise ValidationError({'rooms':'A physical room cannot be selected more than once.'})
+    return payload,first[1],first[2],first[3],selected
 
 
 @transaction.atomic
@@ -178,22 +228,39 @@ def create_stay(data, idempotency_key=None):
         reference='HR-' + uuid.uuid4().hex[:20], check_in=local_start,
         check_out=max(local_end, local_start + timedelta(days=1)), currency=rate.currency,
         contact_name=data['contact_name'], contact_phone=data['contact_phone'], contact_email=data.get('contact_email', ''),
-        special_request=data.get('special_request', ''), cancellation_policy_snapshot={'type': 'non_refundable', 'refundable': False}, room_total=payload['room_total'], grand_total=payload['grand_total'],
+        special_request=data.get('special_request', ''), cancellation_policy_snapshot={'type': 'non_refundable', 'refundable': False},
+        room_total=payload['room_total'], service_charge_total=payload['service_charge_total'],
+        tax_total=payload['tax_total'], invoice_charge_snapshot=payload['invoice_charges'], grand_total=payload['grand_total'],
         hold_expires_at=min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES),
                             end if rate.kind == 'day' and start <= timezone.now() else start), idempotency_key=idempotency_key)
-    snapshot = {k: str(v) if isinstance(v, Decimal) else v for k, v in payload.items()}
+    import json
+    from django.core.serializers.json import DjangoJSONEncoder
+    snapshot = json.loads(json.dumps(payload, cls=DjangoJSONEncoder))
     stay = HourlyStay.objects.create(booking=booking, package=package, rate=rate, room_type=room_type,
         start_at=start, end_at=end, blocked_until=datetime.fromisoformat(payload['blocked_until']),
-        quantity=data['quantity'], rate_snapshot=snapshot)
+        quantity=payload['quantity'], rate_snapshot=snapshot)
     HourlyReservation.objects.bulk_create([HourlyReservation(stay=stay, physical_room=r) for r in rooms])
     from booking.services import resolve_guest_profile, create_invoice
     guests = data.get('guests') or [{'name': booking.contact_name, 'phone': booking.contact_phone,
         'email': booking.contact_email, 'is_primary': True}]
     Guest.objects.bulk_create([Guest(booking=booking, profile=resolve_guest_profile(hotel, guest), **guest)
         for guest in guests])
-    create_invoice(booking, Invoice.Type.ROOM_BOOKING, [{'description': f'{package.name} / {kind_label(rate.kind)} / {room_type.name}',
-        'quantity': data['quantity'], 'unit_price': payload['unit_price'], 'metadata': {'line_type': 'hourly_room'}}],
-        charge_scope=Invoice.ChargeScope.PMS, note='Hourly stay')
+    lines=[]
+    for row in payload.get('rooms') or [payload]:
+        lines.append({'description':row['description'],'quantity':row['quantity'],'unit_price':row['unit_price'],
+            'metadata':{'line_type':'room','room_type_id':row['room_type_id'],'room_type_name':row['room_type_name'],
+                        'rate_type':row['rate_type'],'start_at':row['start_at'],'end_at':row['end_at'],
+                        'duration_hours':row['duration_hours'],'nights':1,
+                        'display_title':row['room_type_name'],
+                        'display_description':f"{row['quantity']} x {kind_label(row['rate_type'])} x {row['currency']} {row['unit_price']} ({row['start_at']} – {row['end_at']})"}})
+    for index,charge in enumerate(payload['invoice_charges'].get('service_charges',[])):
+        if Decimal(charge['amount']):
+            lines.append({'description':charge['title'],'quantity':1,'unit_price':Decimal(charge['amount']),
+                          'metadata':{'line_type':'invoice_service_charge','charge_index':index}})
+    invoice=create_invoice(booking, Invoice.Type.ROOM_BOOKING,lines,tax_total=payload['tax_total'],
+        charge_scope=Invoice.ChargeScope.OTA,charge_snapshot=payload['invoice_charges'],note='Hourly stay')
+    if invoice.total != booking.grand_total:
+        raise ValidationError('Hourly invoice total does not match the estimate.')
     notify(booking, 'new_booking')
     return stay, True
 
@@ -202,7 +269,7 @@ def kind_label(kind):
     return {'day': 'Day stay', 'night': 'Night stay', 'hourly': 'Hourly'}.get(kind, kind)
 
 
-def stay_payload(stay, *, public=False):
+def stay_payload(stay, *, public=False, include_invoices=False):
     b = stay.booking
     if b.status in Booking.PAYMENT_PENDING_STATUSES and b.hold_expires_at and b.hold_expires_at <= timezone.now():
         expire_hourly_booking(b)
@@ -223,6 +290,13 @@ def stay_payload(stay, *, public=False):
         'created_at': b.created_at, 'refundable': False,
         'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'},
         'guest_count': len(guest_data), 'guests': guest_data}
+    data.update({key:stay.rate_snapshot.get(key) for key in ('service_charge_total','tax_total','invoice_charges','summary_items','summary_text')})
+    data['booking_rooms']=stay.rate_snapshot.get('rooms') or [dict(stay.rate_snapshot, rooms=None)]
+    if public and stay.rate_snapshot.get('rooms'):
+        data['rooms']=stay.rate_snapshot['rooms']
+    if include_invoices:
+        from booking.serializers import InvoiceSerializer
+        data['invoices']=InvoiceSerializer(b.invoices.all().prefetch_related('lines','receipts'),many=True).data
     if not public:
         data['rooms'] = [{'id': r.physical_room_id, 'room_number': r.physical_room.room_number}
             for r in stay.reservations.select_related('physical_room')]
@@ -257,11 +331,17 @@ def restore_hourly_hold(booking):
     stay = booking.hourly_stay
     if stay.start_at <= timezone.now():
         raise ValidationError('Hourly stay start has passed; payment requires manual reconciliation.')
-    rooms, unassigned = available_rooms(stay.room_type, stay.start_at, stay.blocked_until, lock=True, exclude_stay=stay)
-    if len(rooms) - unassigned < stay.quantity:
-        raise ValidationError('Hourly rooms are no longer available; payment requires manual reconciliation.')
+    allocations=[]
+    rows=stay.rate_snapshot.get('rooms') or [dict(stay.rate_snapshot,room_type_id=stay.room_type_id,quantity=stay.quantity)]
+    from booking.models import RoomType
+    for row in sorted(rows,key=lambda row:row['room_type_id']):
+        room_type=RoomType.objects.get(pk=row['room_type_id'],hotel=booking.hotel)
+        rooms, unassigned = available_rooms(room_type, stay.start_at, stay.blocked_until, lock=True, exclude_stay=stay)
+        if len(rooms) - unassigned < row['quantity']:
+            raise ValidationError('Hourly rooms are no longer available; payment requires manual reconciliation.')
+        allocations.extend(rooms[:row['quantity']])
     stay.reservations.all().delete()
-    HourlyReservation.objects.bulk_create([HourlyReservation(stay=stay, physical_room=r) for r in rooms[:stay.quantity]])
+    HourlyReservation.objects.bulk_create([HourlyReservation(stay=stay,physical_room=room) for room in allocations])
     booking.status = Booking.Status.WAITING_PAYMENT
     booking.hold_expires_at = min(timezone.now() + timedelta(minutes=settings.BOOKING_HOLD_MINUTES), stay.start_at)
     booking.save(update_fields=['status', 'hold_expires_at', 'updated_at'])
