@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, timezone as datetime_timezone
 from decimal import Decimal
 from django.test import TestCase, override_settings
 from booking.models import (RoomType, PhysicalRoom, HourlyRoom, HourlyPackageRoomType,
@@ -130,13 +130,22 @@ class HourlyMultipleRoomTests(TestCase):
 
     def test_public_core_business_id_resolves_hotel_for_estimate_and_create(self):
         selection = dict(self.selection, core_business_id=self.hotel.core_business_id)
+        selection['start_at'] = self.start.astimezone(datetime_timezone.utc).isoformat()
         del selection['hotel_id']
         estimate = self.client.post('/api/v1/public/hourly/estimate/', selection, format='json')
         self.assertEqual(estimate.status_code, 200, estimate.data)
         self.assertEqual(estimate.data['data']['core_business_id'], self.hotel.core_business_id)
+        expected = {'check_in_date': self.start.date().isoformat(),
+                    'start_time': '09:00:00', 'end_time': '12:00:00'}
+        for field, value in expected.items():
+            self.assertEqual(estimate.data['data'][field], value)
+
         response = self.client.post('/api/v1/public/hourly/bookings/', dict(selection, **self.contact), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['data']['core_business_id'], self.hotel.core_business_id)
+        for field, value in expected.items():
+            self.assertEqual(response.data['data'][field], value)
+
         self.assertEqual(Booking.objects.get(pk=response.data['data']['id']).hotel_id, self.hotel.pk)
 
     def test_conflicting_business_and_hotel_ids_rejected(self):

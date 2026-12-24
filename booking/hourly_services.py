@@ -13,6 +13,14 @@ from booking.models import (Booking, BookingRoom, Hotel, HourlyPackage, HourlyRa
 LIVE = ['pending_payment', 'waiting_payment', 'confirmed', 'checked_in']
 
 
+def session_display_fields(start, end, hotel):
+    zone = ZoneInfo(hotel.timezone)
+    local_start, local_end = start.astimezone(zone), end.astimezone(zone)
+    return {'check_in_date': local_start.date().isoformat(),
+            'start_time': local_start.strftime('%H:%M:%S'),
+            'end_time': local_end.strftime('%H:%M:%S')}
+
+
 def live_stays():
     return HourlyStay.objects.filter(
         Q(booking__status__in=['confirmed', 'checked_in', 'checked_out']) |
@@ -162,6 +170,7 @@ def quote_for_rate(data, package, rate, room_type, *, lock=False, inventory=None
         'grand_total': price * data['quantity'], 'breakfast_included': rate.breakfast_included,
         'refundable': False, 'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'}}
     from booking.hourly_booking_pricing import room_description, price_summary
+    payload.update(session_display_fields(start, end, package.hotel))
     payload['description'] = room_description(room_type, payload)
     payload['room_type_name'] = room_type.name
     payload.update(price_summary(package.hotel, [payload], guest_count=len(data.get('guests') or []) or 1))
@@ -290,6 +299,7 @@ def stay_payload(stay, *, public=False, include_invoices=False):
         'created_at': b.created_at, 'refundable': False,
         'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'},
         'guest_count': len(guest_data), 'guests': guest_data}
+    data.update(session_display_fields(stay.start_at, stay.end_at, b.hotel))
     data.update({key:stay.rate_snapshot.get(key) for key in ('service_charge_total','tax_total','invoice_charges','summary_items','summary_text')})
     data['booking_rooms']=stay.rate_snapshot.get('rooms') or [dict(stay.rate_snapshot, rooms=None)]
     if public and stay.rate_snapshot.get('rooms'):

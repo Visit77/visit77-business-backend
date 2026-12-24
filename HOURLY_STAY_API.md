@@ -776,3 +776,5 @@ Use `core_business_id` in public hourly estimate and booking request bodies, mat
 Public hourly estimate success responses include `data.can_create_booking: true` for every stay kind (day, night and hourly). This flag adds no eligibility check; existing quote validation and availability checks still apply.
 
 Room entries in `summary_items` use compact labels: `1 x 3 hrs (Deluxe)`, `2 x Day Stay (Single)`, or `3 x Night Stay (Deluxe)`. New estimates and bookings use this format; existing stored booking snapshots retain their original labels. Full stay timestamps remain in the selection fields and invoice descriptions.
+
+Estimate and booking responses additionally expose `check_in_date` (`YYYY-MM-DD`), `start_time` and `end_time` (24-hour `HH:mm:ss`) in the hotel timezone. These are separate display fields; `start_at` and `end_at` retain their existing values and formats. Overnight end time may be earlier than start time; use `end_at` for the actual checkout date. Newly quoted per-type selections include these fields too.
