@@ -1812,6 +1812,10 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
 
         title = metadata.get("display_title")
         description = metadata.get("display_description")
+        if metadata.get("rate_type") in {"hourly", "day", "night"}:
+            from booking.hourly_booking_pricing import room_charge_description
+            description = room_charge_description(dict(metadata, quantity=obj.quantity,
+                unit_price=obj.unit_price, currency=obj.invoice.currency)) or description
         if title:
             return title, description
 

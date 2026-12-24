@@ -775,7 +775,7 @@ Use `core_business_id` in public hourly estimate and booking request bodies, mat
 
 Public hourly estimate success responses include `data.can_create_booking: true` for every stay kind (day, night and hourly). This flag adds no eligibility check; existing quote validation and availability checks still apply.
 
-Room entries in `summary_items` use compact labels: `1 x 3 hrs (Deluxe)`, `2 x Day Stay (Single)`, or `3 x Night Stay (Deluxe)`. New estimates and bookings use this format; existing stored booking snapshots retain their original labels. Full stay timestamps remain in the selection fields and invoice descriptions.
+Room entries in `summary_items` use compact labels: `1 x 3 hrs (Deluxe)`, `2 x Day Stay (Single)`, or `3 x Night Stay (Deluxe)`. New estimates and bookings use this format; existing stored booking snapshots retain their original labels. Full stay timestamps remain in the selection fields. Room-charge display descriptions use the compact invoice format below.
 
 Estimate and booking responses additionally expose `check_in_date` (`YYYY-MM-DD`), `start_time` and `end_time` (24-hour `HH:mm:ss`) in the hotel timezone. These are separate display fields; `start_at` and `end_at` retain their existing values and formats. Overnight end time may be earlier than start time; use `end_at` for the actual checkout date. Newly quoted per-type selections include these fields too.
 
@@ -815,3 +815,5 @@ Do not mix a JSON array field and indexed fields for the same collection. Malfor
 Nested room preference bracket fields are normalized using the OTA convention. Adding form-data support does not introduce pricing/persistence for extra beds, preferences, breakfast selection or coupons that are not part of the hourly serializers. These fields retain the existing JSON behavior. This change handles text form fields; guest identity files use the separate document-upload flow.
 
 The Postman folder **Hourly multipart - OTA style form-data** includes estimate/create requests and complete saved response examples.
+
+Room-charge descriptions use `1 x Hourly (3) x MMK 300000`, `2 x Day Stay x MMK 30000`, or `3 x Night Stay x MMK 45000`. The amount is the per-room unit price, with redundant trailing decimal zeroes removed. Dates/times are omitted from this display text and retained in structured stay fields/metadata. Existing hourly invoice lines are formatted this way when returned by the API; newly rendered PDF rows use the same description. Stored charges/totals are not rewritten.

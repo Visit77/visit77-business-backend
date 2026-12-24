@@ -37,3 +37,23 @@ def room_summary_label(row):
     else:
         stay = {'day': 'Day Stay', 'night': 'Night Stay'}[row['rate_type']]
     return f"{row['quantity']} x {stay} ({row['room_type_name']})"
+
+
+def room_charge_description(row):
+    kind = row.get('rate_type')
+    if kind not in {'hourly', 'day', 'night'} or row.get('line_type', 'room') not in {'room', 'hourly_room'}:
+        return None
+    if kind == 'hourly':
+        duration = row.get('duration_hours')
+        if duration is None:
+            from datetime import datetime
+            if not row.get('start_at') or not row.get('end_at'):
+                return None
+            duration = (datetime.fromisoformat(row['end_at']) - datetime.fromisoformat(row['start_at'])).total_seconds() / 3600
+        hours = format(Decimal(str(duration)).normalize(), 'f')
+        label = f'Hourly ({hours})'
+    else:
+        label = {'day': 'Day Stay', 'night': 'Night Stay'}[kind]
+    quantity = format(Decimal(str(row['quantity'])).normalize(), 'f')
+    price = format(Decimal(str(row['unit_price'])).normalize(), 'f')
+    return f"{quantity} x {label} x {row['currency']} {price}"

@@ -254,6 +254,7 @@ def create_stay(data, idempotency_key=None):
         'email': booking.contact_email, 'is_primary': True}]
     Guest.objects.bulk_create([Guest(booking=booking, profile=resolve_guest_profile(hotel, guest), **guest)
         for guest in guests])
+    from booking.hourly_booking_pricing import room_charge_description
     lines=[]
     for row in payload.get('rooms') or [payload]:
         lines.append({'description':row['description'],'quantity':row['quantity'],'unit_price':row['unit_price'],
@@ -261,7 +262,7 @@ def create_stay(data, idempotency_key=None):
                         'rate_type':row['rate_type'],'start_at':row['start_at'],'end_at':row['end_at'],
                         'duration_hours':row['duration_hours'],'nights':1,
                         'display_title':row['room_type_name'],
-                        'display_description':f"{row['quantity']} x {kind_label(row['rate_type'])} x {row['currency']} {row['unit_price']} ({row['start_at']} – {row['end_at']})"}})
+                        'display_description':room_charge_description(row)}})
     for index,charge in enumerate(payload['invoice_charges'].get('service_charges',[])):
         if Decimal(charge['amount']):
             lines.append({'description':charge['title'],'quantity':1,'unit_price':Decimal(charge['amount']),

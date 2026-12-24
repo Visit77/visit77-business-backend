@@ -78,6 +78,10 @@ def _charge_display_rows(line, currency):
     metadata = line.get("metadata") or {}
     display_title = str(metadata.get("display_title") or "").strip()
     display_description = str(metadata.get("display_description") or "").strip()
+    if metadata.get('rate_type') in {'hourly', 'day', 'night'}:
+        from booking.hourly_booking_pricing import room_charge_description
+        display_description = room_charge_description(dict(metadata,
+            quantity=line.get('quantity', 1), unit_price=line.get('unit_price', 0), currency=currency)) or display_description
     if display_title:
         # Existing invoice snapshots can contain a unit rate rounded by the old
         # formatter. Recover the rate from the exact total for standard rows.
