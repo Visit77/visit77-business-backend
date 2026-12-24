@@ -406,7 +406,9 @@ class PublicEstimateView(APIView):
         if 'physical_room_ids' in serializer.validated_data:
             raise ValidationError('Physical room selection is available to hotel admins only.')
         require_public_hotel(serializer.validated_data['hotel_id'])
-        return success(quote(serializer.validated_data)[0])
+        payload = quote(serializer.validated_data)[0]
+        payload['can_create_booking'] = True
+        return success(payload)
 
     def get(self, request):
         return self.post(request_with_data(request, request.query_params.dict()))

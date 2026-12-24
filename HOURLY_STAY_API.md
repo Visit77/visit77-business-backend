@@ -772,3 +772,5 @@ No additional database migration is required for this change. Selections are fro
 ### Business identifier for hourly estimate/create
 
 Use `core_business_id` in public hourly estimate and booking request bodies, matching OTA. The service resolves it to the active Booking hotel internally. `hotel_id` remains a legacy alias; supplying conflicting identifiers returns 400. Unknown/inactive businesses return 404. Admin estimate/create always use the authenticated `X-Booking-Business-ID` header scope, overriding body identifiers. Estimate and booking responses include `core_business_id` alongside the existing `hotel_id`.
+
+Public hourly estimate success responses include `data.can_create_booking: true` for every stay kind (day, night and hourly). This flag adds no eligibility check; existing quote validation and availability checks still apply.
