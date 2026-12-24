@@ -12,7 +12,7 @@ def price_summary(hotel, rows, *, guest_count=1):
         nights=1,room_count=quantity,guest_count=max(guest_count,1))
     service,tax=charge_totals(snapshot)
     total=round_mmk(room_total+service+tax,currency)
-    summary=[{'type':'room','room_type_id':row['room_type_id'],'label':row['description'],
+    summary=[{'type':'room','room_type_id':row['room_type_id'],'label':room_summary_label(row),
               'quantity':row['quantity'],'amount':row['room_total'],
               'formatted_amount':format_money(row['room_total'],currency)} for row in rows]
     for category,kind in [('service_charges','service_charge'),('taxes','tax')]:
@@ -28,3 +28,12 @@ def price_summary(hotel, rows, *, guest_count=1):
 def room_description(room_type, payload):
     kind={'day':'Day Stay','night':'Night Stay','hourly':'Hourly Stay'}[payload['rate_type']]
     return f'{room_type.name} / {kind} / {payload["start_at"]} – {payload["end_at"]}'
+
+
+def room_summary_label(row):
+    if row['rate_type'] == 'hourly':
+        hours = format(Decimal(str(row['duration_hours'])).normalize(), 'f')
+        stay = f'{hours} hrs'
+    else:
+        stay = {'day': 'Day Stay', 'night': 'Night Stay'}[row['rate_type']]
+    return f"{row['quantity']} x {stay} ({row['room_type_name']})"
