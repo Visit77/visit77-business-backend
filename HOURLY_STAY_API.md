@@ -817,3 +817,7 @@ Nested room preference bracket fields are normalized using the OTA convention. A
 The Postman folder **Hourly multipart - OTA style form-data** includes estimate/create requests and complete saved response examples.
 
 Room-charge descriptions use `1 x Hourly (3) x MMK 300000`, `2 x Day Stay x MMK 30000`, or `3 x Night Stay x MMK 45000`. The amount is the per-room unit price, with redundant trailing decimal zeroes removed. Dates/times are omitted from this display text and retained in structured stay fields/metadata. Existing hourly invoice lines are formatted this way when returned by the API; newly rendered PDF rows use the same description. Stored charges/totals are not rewritten.
+
+The shared `GET /api/v1/public/bookings/{public_token}/` endpoint also includes `check_in_date`, `start_time`, and `end_time` when the booking source is hourly. These fields use the hotel timezone and the same actual session timestamps as the dedicated hourly detail endpoint. Other booking sources retain their existing response shape.
+
+For hourly-source bookings, the shared public booking detail also returns `rate_type` (`day`, `night`, or `hourly`) and numeric `duration_hours` calculated from the actual session start/end; fractional durations are retained.

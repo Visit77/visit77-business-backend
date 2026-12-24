@@ -157,6 +157,13 @@ class HourlyMultipleRoomTests(TestCase):
             self.assertEqual(response.data['data'][field], value)
 
         self.assertEqual(Booking.objects.get(pk=response.data['data']['id']).hotel_id, self.hotel.pk)
+        shared = self.client.get(f"/api/v1/public/bookings/{response.data['data']['public_token']}/")
+        self.assertEqual(shared.status_code, 200, shared.data)
+        self.assertEqual(shared.data['data']['rate_type'], 'hourly')
+        self.assertEqual(shared.data['data']['duration_hours'], 3)
+        for field, value in expected.items():
+            self.assertEqual(shared.data['data'][field], value)
+
 
     def test_conflicting_business_and_hotel_ids_rejected(self):
         selection = dict(self.selection, core_business_id=self.hotel.core_business_id, hotel_id=self.hotel.pk + 999)

@@ -834,7 +834,14 @@ class PublicBookingDetailView(APIView):
         booking = Booking.objects.filter(public_token=public_token).select_related("hotel").prefetch_related("rooms__nights", "guests", "add_ons", "payments").first()
         if not booking:
             raise NotFound("Booking not found.")
-        return success(BookingSerializer(booking, context={"request": request}).data)
+        data = BookingSerializer(booking, context={"request": request}).data
+        if booking.source == Booking.Source.HOURLY:
+            from booking.hourly_services import session_display_fields
+            stay = booking.hourly_stay
+            data.update(session_display_fields(stay.start_at, stay.end_at, booking.hotel))
+            data.update(rate_type=stay.rate_snapshot['rate_type'],
+                        duration_hours=(stay.end_at - stay.start_at).total_seconds() / 3600)
+        return success(data)
 
 
 class PublicReceiptPDFView(APIView):
