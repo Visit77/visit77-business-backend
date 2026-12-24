@@ -24,7 +24,7 @@ X-Booking-Business-ID: 7529
 
 The second header is the **Core business ID**. All hotel, room-type, physical-room, package and rate IDs in hourly request bodies are **Booking-service IDs**. Admin booking creation/estimates always use the header's hotel, regardless of a supplied hotel_id. Public booking details use the unguessable public token. Physical room IDs/numbers are omitted from public booking responses.
 
-Body requests use `Content-Type: application/json`. This API does not accept multipart/form-data.
+Configuration body requests use `Content-Type: application/json`. Hourly estimate and booking creation (public and admin) additionally accept `multipart/form-data` and `application/x-www-form-urlencoded`; see the form-data section below.
 
 ## Setup order
 
@@ -778,3 +778,40 @@ Public hourly estimate success responses include `data.can_create_booking: true`
 Room entries in `summary_items` use compact labels: `1 x 3 hrs (Deluxe)`, `2 x Day Stay (Single)`, or `3 x Night Stay (Deluxe)`. New estimates and bookings use this format; existing stored booking snapshots retain their original labels. Full stay timestamps remain in the selection fields and invoice descriptions.
 
 Estimate and booking responses additionally expose `check_in_date` (`YYYY-MM-DD`), `start_time` and `end_time` (24-hour `HH:mm:ss`) in the hotel timezone. These are separate display fields; `start_at` and `end_at` retain their existing values and formats. Overnight end time may be earlier than start time; use `end_at` for the actual checkout date. Newly quoted per-type selections include these fields too.
+
+
+## OTA-style form-data for hourly estimate and booking creation
+
+Both public and admin hourly `estimate/` and `bookings/` POST endpoints accept JSON, `multipart/form-data`, and `application/x-www-form-urlencoded`. JSON remains supported unchanged. For multipart, let Dio/Postman generate the Content-Type boundary.
+
+Use singular `room[0][...]` / `guest[0][...]` as in OTA, or plural `rooms[0][...]` / `guests[0][...]`. Indexes start at zero and must be consecutive. The following fields describe two room types in one night-stay booking:
+
+```text
+core_business_id: 7566
+rate_type: night
+start_at: 2027-01-15T17:00:00+06:30
+contact_name: Guest
+contact_phone: 555
+contact_email:
+special_request:
+guest[0][name]: Guest
+guest[0][phone]: 555
+guest[0][email]:
+guest[0][is_primary]: true
+room[0][package_id]: 39713
+room[0][room_type_id]: 193
+room[0][quantity]: 1
+room[1][package_id]: 39713
+room[1][room_type_id]: 194
+room[1][quantity]: 3
+```
+
+Use actual Booking-service package/type IDs enabled for the business. Availability and shared-session requirements still apply. For an hourly rate, include shared `duration_hours` and each `room[i][hourly_rate_id]`.
+
+Alternatively, send `rooms` and `guests` as JSON-encoded array strings in text form fields. Admin physical selection accepts JSON-encoded `physical_room_ids` at legacy top level or within each indexed room. Public requests reject physical selection in both estimate and create, regardless of transport. Admin hotel scope is still enforced from `X-Booking-Business-ID`.
+
+Do not mix a JSON array field and indexed fields for the same collection. Malformed JSON, conflicting duplicate indexed fields or sparse indexes return 400 without creating a booking. Booleans/numbers are validated by the same serializers as JSON. Existing idempotency, charges, guest handling and response shapes apply to all transports.
+
+Nested room preference bracket fields are normalized using the OTA convention. Adding form-data support does not introduce pricing/persistence for extra beds, preferences, breakfast selection or coupons that are not part of the hourly serializers. These fields retain the existing JSON behavior. This change handles text form fields; guest identity files use the separate document-upload flow.
+
+The Postman folder **Hourly multipart - OTA style form-data** includes estimate/create requests and complete saved response examples.

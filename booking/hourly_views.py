@@ -8,7 +8,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError, PermissionDenied, MethodNotAllowed
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView as DRFAPIView
-from rest_framework.parsers import JSONParser
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 
 
 class APIView(DRFAPIView):
@@ -18,6 +18,7 @@ from booking.models import (Hotel, RoomType, PhysicalRoom, Booking, Payment, Hou
 from booking.permissions import HasBookingAdminKey
 from booking.hourly_serializers import PackageSerializer, RateSerializer, ClosureSerializer, EstimateSerializer, StayCreateSerializer, RoomSelectionUpdateSerializer, RoomTypeSelectionUpdateSerializer
 from booking.hourly_services import quote, create_stay, stay_payload, live_stays, available_rooms
+from booking.hourly_request_data import hourly_request_data
 from config.response_formatter import success as formatted_success
 
 
@@ -372,10 +373,12 @@ class ClosuresView(AdminHourlyView):
 
 
 class AdminEstimateView(AdminHourlyView):
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
     def post(self, request, pk=None):
         if pk is not None:
             raise MethodNotAllowed(request.method)
-        data = dict(request.data)
+        data = hourly_request_data(request)
         hotel = self.hotel(request)
         data['hotel_id'] = hotel.pk
         data['core_business_id'] = hotel.core_business_id
@@ -398,12 +401,14 @@ def request_with_data(request, data):
 
 
 class PublicEstimateView(APIView):
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = EstimateSerializer(data=request.data)
+        serializer = EstimateSerializer(data=hourly_request_data(request))
         serializer.is_valid(raise_exception=True)
-        if 'physical_room_ids' in serializer.validated_data:
+        if 'physical_room_ids' in serializer.validated_data or any(
+            row.get('physical_room_ids') for row in serializer.validated_data.get('rooms', [])):
             raise ValidationError('Physical room selection is available to hotel admins only.')
         require_public_hotel(serializer.validated_data['hotel_id'])
         payload = quote(serializer.validated_data)[0]
@@ -424,6 +429,8 @@ class PublicPackagesView(APIView):
 
 
 class BookingsView(AdminHourlyView):
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
     def get(self, request, pk=None):
         qs = HourlyStay.objects.filter(booking__hotel=self.hotel(request)).select_related('booking', 'room_type').prefetch_related('booking__guests__identity_documents')
         if pk:
@@ -448,7 +455,7 @@ class BookingsView(AdminHourlyView):
     def post(self, request, pk=None):
         if pk is not None:
             raise MethodNotAllowed(request.method)
-        data = dict(request.data)
+        data = hourly_request_data(request)
         hotel = self.hotel(request)
         data['hotel_id'] = hotel.pk
         data['core_business_id'] = hotel.core_business_id
@@ -462,6 +469,7 @@ class BookingsView(AdminHourlyView):
 
 
 class PublicBookingsView(APIView):
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
     permission_classes = [AllowAny]
 
     def get(self, request, public_token):
@@ -471,7 +479,7 @@ class PublicBookingsView(APIView):
     def post(self, request, public_token=None):
         if public_token is not None:
             raise MethodNotAllowed(request.method)
-        serializer = StayCreateSerializer(data=request.data)
+        serializer = StayCreateSerializer(data=hourly_request_data(request))
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get('physical_room_ids') or any(
             row.get('physical_room_ids') for row in serializer.validated_data.get('rooms', [])):
