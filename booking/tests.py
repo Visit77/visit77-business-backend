@@ -8432,6 +8432,15 @@ class BookingApiTests(BookingServiceTests):
         self.assertEqual(data["current_booking"]["payment_status"], "paid")
         self.assertEqual(data["current_booking"]["guest_count"], {"adults": 2, "children": 1, "total": 3})
         self.assertEqual(data["current_booking"]["amount"]["grand_total"], booking.grand_total)
+        invoice_data = data["current_booking"]["invoices"]
+        self.assertEqual({item["id"] for item in invoice_data},
+                         {str(invoice.pk) for invoice in booking.invoices.all()})
+        self.assertTrue(invoice_data)
+        self.assertIn("lines", invoice_data[0])
+        self.assertIn("charge_groups", invoice_data[0])
+        self.assertIn("balance", invoice_data[0])
+        self.assertIn("invoice_pdf_url", invoice_data[0])
+
         guest_data = data["current_booking"]["primary_guest"]
         self.assertIn("nrc_number", guest_data)
         self.assertIn("passport_number", guest_data)

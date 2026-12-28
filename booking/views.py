@@ -4972,6 +4972,14 @@ class PhysicalRoomViewSet(AdminModelViewSet):
             display_status = "available"
 
         board = RoomBoardView()
+        current_booking = board.serialize_room_board_current_booking(assignment) if assignment else None
+        if current_booking is not None:
+            invoices = assignment.booking_room.booking.invoices.select_related(
+                "booking__hotel",
+            ).prefetch_related("lines", "receipts")
+            current_booking["invoices"] = InvoiceSerializer(
+                invoices, many=True, context={"request": request},
+            ).data
         data = PhysicalRoomSerializer(room, context={"request": request}).data
         data.update({
             "date": target_date,
@@ -4987,7 +4995,7 @@ class PhysicalRoomViewSet(AdminModelViewSet):
             ),
             "room_type": board.serialize_room_board_room_type(room.room_type),
             "next_reservations": board.serialize_next_reservations(next_assignments),
-            "current_booking": board.serialize_room_board_current_booking(assignment) if assignment else None,
+            "current_booking": current_booking,
         })
         return success(data)
 
