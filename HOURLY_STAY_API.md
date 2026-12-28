@@ -910,3 +910,20 @@ price, so forward `booking_selection` to estimate/create. The top-level `search`
 retains the original requested duration. Core dated hourly directory ordering
 uses the matching Booking Engine order before pagination. Deploy both services
 for directory ordering; no database migration is required for this search change.
+
+### Ordinary PMS cannot manage Hourly PMS rooms
+
+Physical rooms with active Hourly selection are read-only in ordinary PMS.
+PMS room search and automatic assignment exclude them. Direct assignment,
+walk-in/reservation selection, physical-room edits and block create/edit/delete/
+unblock return HTTP 400. PMS booking mutations also reject hourly bookings and
+legacy PMS bookings with active assignments to hourly-selected rooms. Use the
+hourly endpoints for Hourly PMS operations.
+
+`GET /api/v1/admin/room-board/` retains hourly rooms in the board and floor lists,
+adding `is_hourly: true` and `pms_actions_allowed: false` to each hourly room.
+Ordinary rooms return false/true respectively. The physical-room detail endpoint
+also exposes these flags. Frontend should show an Hourly label and disable PMS
+actions. Backend enforces the restriction independently. Deselecting a room from
+Hourly restores ordinary PMS access. Existing physical room statuses are not
+rewritten by this change. No migration required.

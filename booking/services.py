@@ -889,6 +889,8 @@ def ensure_preference_capacity(room_type, dates, constraints, quantity):
 
 
 def validate_assignment_preferences(booking_room, physical_room):
+    from booking.pms_room_access import require_pms_room
+    require_pms_room(physical_room)
     # Preferences influence ordering only; a non-matching room is valid.
     return
 
@@ -1009,7 +1011,8 @@ def _available_physical_rooms_for_booking_room(booking_room):
         candidates = candidates.filter(ota_enabled=True, ota_sale_open=True)
     from booking.hourly_services import overnight_hourly_room_ids
     candidates = candidates.exclude(id__in=overnight_hourly_room_ids(booking.hotel, booking.check_in, booking.check_out))
-    return list(candidates)
+    from booking.pms_room_access import hourly_room_ids
+    return list(candidates.exclude(pk__in=hourly_room_ids()))
 
 
 def auto_assign_physical_rooms_for_booking(booking):
@@ -3161,6 +3164,8 @@ def _default_rate_plan_for_room_type(room_type, guest_market):
 
 
 def _has_overlapping_room_assignment(physical_room, check_in, check_out, exclude_booking=None):
+    from booking.pms_room_access import require_pms_room
+    require_pms_room(physical_room)
     from booking.hourly_services import overnight_hourly_room_ids
     if physical_room.pk in overnight_hourly_room_ids(physical_room.hotel, check_in, check_out):
         return True
@@ -3239,6 +3244,9 @@ def create_walk_in_booking(data, idempotency_key=None, core_business_id=None, ch
     if len(rooms_by_id) != len(requested_room_ids):
         raise ValidationError({"rooms": "One or more selected physical rooms are unavailable."})
     physical_rooms = [rooms_by_id[room_id] for room_id in requested_room_ids]
+    from booking.pms_room_access import require_pms_room
+    for room in physical_rooms:
+        require_pms_room(room)
     hotel = physical_rooms[0].hotel
     if any(room.hotel_id != hotel.id for room in physical_rooms):
         raise ValidationError({"rooms": "All selected physical rooms must belong to the same hotel."})

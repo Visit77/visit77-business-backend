@@ -354,6 +354,8 @@ def _check_in_readiness(booking):
 
 def _require_physical_room_pms_booking(booking):
     """Reject individual-room PMS workflows for count-inventory bookings."""
+    from booking.pms_room_access import require_pms_booking
+    require_pms_booking(booking)
     if booking.inventory_mode != Hotel.InventoryMode.PHYSICAL_ROOM:
         raise ValidationError({
             "inventory_mode": (
@@ -1988,6 +1990,8 @@ class PMSAvailableRoomSearchView(APIView):
             ).first()
             if not current_room:
                 raise ValidationError({"current_room_id": "Current room does not belong to this hotel."})
+            from booking.pms_room_access import require_pms_room
+            require_pms_room(current_room)
             selected_ids.add(current_room.id)
 
         overlapping_ids = RoomAssignment.objects.filter(
@@ -2019,6 +2023,8 @@ class PMSAvailableRoomSearchView(APIView):
         ).exclude(
             id__in=blocked_ids,
         ).select_related("room_type")
+        from booking.pms_room_access import hourly_room_ids
+        rooms = rooms.exclude(pk__in=hourly_room_ids())
         if data["workflow"] == "check_in":
             rooms = rooms.filter(status=PhysicalRoom.Status.VACANT)
 
@@ -3351,7 +3357,7 @@ class RoomBoardView(APIView):
             raise NotFound("Hotel is not synced in the booking engine.")
 
         target_date = data.get("date") or timezone.localdate()
-        rooms = PhysicalRoom.objects.filter(hotel=hotel, is_active=True).select_related("room_type").prefetch_related(
+        rooms = PhysicalRoom.objects.filter(hotel=hotel, is_active=True).select_related("room_type", "hourly_config").prefetch_related(
             Prefetch(
                 "room_type__rate_plans",
                 queryset=RatePlan.objects.filter(is_active=True).order_by("-is_default", "guest_market", "id"),
@@ -3663,6 +3669,8 @@ class RoomBoardView(APIView):
         })
 
     def serialize_physical_room_details(self, room):
+        from booking.pms_room_access import is_hourly_room
+        hourly = is_hourly_room(room)
         snapshot = room.core_snapshot or {}
         room_type_snapshot = snapshot.get("room_type") or {}
         beds = snapshot.get("beds") or []
@@ -3682,6 +3690,8 @@ class RoomBoardView(APIView):
             else snapshot.get("extra_bed_count", 0)
         )
         return {
+            "is_hourly": hourly,
+            "pms_actions_allowed": not hourly,
             "room_standard": room_standard,
             "room_standard_id": (
                 room_standard.get("id") if isinstance(room_standard, dict) else None
@@ -5039,6 +5049,8 @@ class PhysicalRoomBlockViewSet(AdminModelViewSet):
 
     def perform_destroy(self, instance):
         room = instance.physical_room
+        from booking.pms_room_access import require_pms_room
+        require_pms_room(room)
         _record_room_history(
             room,
             PhysicalRoomActionHistory.Action.UNBLOCKED,
@@ -5058,6 +5070,8 @@ class PhysicalRoomBlockViewSet(AdminModelViewSet):
             "physical_room__hotel",
             "physical_room__room_type",
         ).get(pk=self.get_object().pk)
+        from booking.pms_room_access import require_pms_room
+        require_pms_room(block.physical_room)
         if block.is_active:
             block.is_active = False
             block.save(update_fields=["is_active", "updated_at"])
@@ -5954,6 +5968,13 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
     ]
     business_scoped = True
     business_lookup = "hotel__core_business_id"
+
+    def get_object(self):
+        booking = super().get_object()
+        if self.request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            from booking.pms_room_access import require_pms_booking
+            require_pms_booking(booking)
+        return booking
 
     def get_serializer_class(self):
         if self.action == "retrieve":

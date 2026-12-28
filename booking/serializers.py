@@ -839,6 +839,9 @@ class PhysicalRoomSerializer(serializers.ModelSerializer):
         read_only_fields = ["hotel", "room_type", "core_physical_room_id", "room_number", "floor", "building", "is_active", "ota_enabled", "ota_sale_open"]
 
     def validate(self, attrs):
+        if self.instance:
+            from booking.pms_room_access import require_pms_room
+            require_pms_room(self.instance)
         hotel = attrs.get("hotel", getattr(self.instance, "hotel", None))
         room_type = attrs.get("room_type", getattr(self.instance, "room_type", None))
         if hotel and room_type and room_type.hotel_id != hotel.id:
@@ -1028,6 +1031,11 @@ class PhysicalRoomBlockSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         room = attrs.get("physical_room", getattr(self.instance, "physical_room", None))
+        from booking.pms_room_access import require_pms_room
+        if self.instance:
+            require_pms_room(self.instance.physical_room)
+        if room:
+            require_pms_room(room)
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
         is_active = attrs.get("is_active", getattr(self.instance, "is_active", True))
