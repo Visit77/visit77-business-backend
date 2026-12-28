@@ -31,12 +31,13 @@ class HourlySearchTests(TestCase):
         self.assertEqual(room['available_rooms'],2)
         self.assertEqual(room['matched_rate_id'],self.rate.pk)
         self.assertEqual(room['selected_offer']['grand_total'],30000)
-        self.assertEqual(room['rates']['day']['price'],50000)
-        self.assertEqual(room['rates']['night']['price'],45000)
-        self.assertTrue(room['rates']['night']['breakfast_included'])
-        self.assertEqual(len(room['rates']['hourly'][0]['prices']),6)
+        self.assertIsNone(room['rates']['day'])
+        self.assertIsNone(room['rates']['night'])
+        self.assertEqual(len(room['rates']['hourly']),1)
+        self.assertEqual(len(room['rates']['hourly'][0]['prices']),1)
+        self.assertEqual(room['rates']['hourly'][0]['prices'][0]['hours'],3)
         self.assertFalse(room['refundable'])
-        self.assertFalse(room['rates']['day']['refundable'])
+        self.assertFalse(room['rates']['hourly'][0]['refundable'])
         self.assertFalse(Booking.objects.exists())
         self.assertFalse(HourlyReservation.objects.exists())
         self.assertEqual(response.data['data'][0]['from_prices'],[{'currency':'MMK','price':30000}])
@@ -46,6 +47,8 @@ class HourlySearchTests(TestCase):
             response=self.client.get(self.url,{'kind':kind,'date':self.day.isoformat()})
             room=self.first_room(response)
             self.assertEqual(room['matched_rate_id'],rate.pk)
+            self.assertIsNone(room['rates']['hourly'])
+            self.assertIsNone(room['rates']['night' if kind == 'day' else 'day'])
             self.assertIn(f'T{hour:02d}:00:00+06:30',room['selected_offer']['start_at'])
             if kind=='night':
                 self.assertTrue(room['selected_offer']['end_at'].startswith((self.day+timedelta(days=1)).isoformat()+'T07:00'))
@@ -84,9 +87,38 @@ class HourlySearchTests(TestCase):
     def test_windows_and_offered_durations_are_respected(self):
         self.rate.available_24_hours=False;self.rate.start_time=time(8);self.rate.end_time=time(17)
         self.rate.prices=[{'hours':n,'price':20000} for n in range(3,7)];self.rate.save()
-        self.assertEqual(self.request(duration_hours=1).data['data'],[])
+        self.assertEqual(self.first_room(self.request(duration_hours=1))['selected_offer']['duration_hours'],3)
         self.assertEqual(self.request(start_time='15:00').data['data'],[])
         self.assertEqual(self.request(start_time='14:00').data['count'],1)
+
+    def test_nearest_longer_duration_is_bookable_and_sorted_before_cheaper_longer_hotels(self):
+        from booking.models import HourlyPackage
+        self.rate.prices = [{'hours': 4, 'price': '40000'}, {'hours': 6, 'price': '10000'}]
+        self.rate.save()
+        hotel = Hotel.objects.create(core_business_id=88, name='Exact', package='ota_pms')
+        rt = RoomType.objects.create(hotel=hotel, core_room_type_id=88, name='Exact room')
+        room = PhysicalRoom.objects.create(hotel=hotel, room_type=rt, room_number='1')
+        HourlyRoom.objects.create(physical_room=room)
+        package = HourlyPackage.objects.create(hotel=hotel, name='Exact package')
+        HourlyPackageRoomType.objects.create(package=package, room_type=rt)
+        HourlyRate.objects.create(package=package, kind='hourly', available_24_hours=True,
+            prices=[{'hours':3,'price':'90000'}])
+        response = self.request()
+        self.assertEqual(response.data['core_business_ids'], [88,77])
+        fallback = response.data['data'][1]['room_types'][0]
+        self.assertEqual(fallback['selected_offer']['duration_hours'],4)
+        self.assertEqual(fallback['rates']['hourly'][0]['prices'],[{'hours':4,'price':40000.0}])
+        estimate = self.client.post('/api/v1/public/hourly/estimate/',fallback['booking_selection'],format='json')
+        self.assertEqual(estimate.status_code,200,estimate.data)
+        self.assertEqual(estimate.data['data']['duration_hours'],4)
+        ids = self.client.post('/api/v1/admin/hourly/hotel-ids/',
+            {'business_ids':[77,88],'search':{'kind':'hourly','date':self.day.isoformat(),
+             'start_time':'09:00','duration_hours':3}},format='json',HTTP_X_BOOKING_ADMIN_KEY='hourly-key')
+        self.assertEqual(ids.data['data']['hourly_business_ids'],[88,77])
+        self.assertEqual(self.request(duration_hours=5).data['core_business_ids'],[77])
+        HourlyClosure.objects.create(physical_room=self.rooms[0],start_at=self.start+timedelta(hours=3),end_at=self.start+timedelta(hours=7))
+        HourlyClosure.objects.create(physical_room=self.rooms[1],start_at=self.start+timedelta(hours=3),end_at=self.start+timedelta(hours=7))
+        self.assertEqual(self.request().data['core_business_ids'],[88])
 
     def test_public_filters_and_admin_scope_remain_independent_of_ota_mode(self):
         self.hotel.inventory_mode='room_type_count';self.hotel.save()

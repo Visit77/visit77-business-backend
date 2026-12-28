@@ -97,14 +97,20 @@ def search(data, *, public=True):
             start = datetime.combine(data['date'], start_time, tzinfo=ZoneInfo(hotel.timezone))
             selection = {'hotel_id': hotel.pk, 'package_id': package.pk, 'room_type_id': room_type.pk,
                 'rate_type': rate.kind, 'start_at': start, 'quantity': data['quantity']}
-            if rate.kind == 'hourly':
-                selection.update(hourly_rate_id=rate.pk, duration_hours=data['duration_hours'])
-            try:
-                terms = rate_terms(selection, package, rate)
-            except ValidationError:
-                continue
-            selection['start_at'] = terms[0]
-            candidates.append((link, rate, selection, terms))
+            durations = sorted({item['hours'] for item in rate.prices
+                                if item['hours'] >= data['duration_hours']}) if rate.kind == 'hourly' else [None]
+            for duration in durations:
+                candidate = dict(selection)
+                if rate.kind == 'hourly':
+                    candidate.update(hourly_rate_id=rate.pk, duration_hours=duration)
+                try:
+                    terms = rate_terms(candidate, package, rate)
+                except ValidationError:
+                    continue
+                candidate['start_at'] = terms[0]
+                candidates.append((link, rate, candidate, terms))
+    # Choose the shortest bookable match before price, independently of package order.
+    candidates.sort(key=lambda entry: (entry[2].get('duration_hours', 0), entry[3][2], entry[0].pk, entry[1].pk))
     if not candidates:
         return []
     inventory = SearchInventory(candidates)
@@ -123,8 +129,12 @@ def search(data, *, public=True):
             results[hotel.pk] = {'id': hotel.pk, 'core_business_id': hotel.core_business_id,
                 'name': hotel.name, 'cover_image_url': hotel.cover_image_url, 'address': hotel.address,
                 'timezone': hotel.timezone, 'package': hotel.package, 'room_types': []}
-        rates = list(package.rates.all())
-        rates_by_kind = {kind: [RateSerializer(r).data for r in rates if r.kind == kind] for kind in ['day', 'night', 'hourly']}
+        matched_rate = dict(RateSerializer(rate).data)
+        if rate.kind == 'hourly':
+            matched_rate['prices'] = [item for item in matched_rate['prices']
+                                      if item['hours'] == selection['duration_hours']]
+        matched_rates = {'day': None, 'night': None, 'hourly': None}
+        matched_rates[rate.kind] = [matched_rate] if rate.kind == 'hourly' else matched_rate
         snapshot = rt.core_snapshot or {}
         booking_selection = dict(selection, start_at=selection['start_at'].isoformat())
         results[hotel.pk]['room_types'].append({
@@ -140,15 +150,22 @@ def search(data, *, public=True):
             'refundable': False, 'cancellation_policy': {'type': 'non_refundable', 'label': 'Non-refundable'},
             'available_rooms': offer['available_room_count'], 'matched_rate_id': rate.pk,
             'selected_offer': {('available_rooms' if key == 'available_room_count' else key): value for key, value in offer.items()}, 'booking_selection': booking_selection,
-            'rates': {'day': next(iter(rates_by_kind['day']), None),
-                'night': next(iter(rates_by_kind['night']), None), 'hourly': rates_by_kind['hourly']},
+            'rates': matched_rates,
         })
         seen.add(rt.pk)
     for hotel in results.values():
         minima = {}
+        nearest_duration = min(room['selected_offer']['duration_hours'] for room in hotel['room_types'])
         for room in hotel['room_types']:
             offer = room['selected_offer']
+            if data['kind'] == 'hourly' and offer['duration_hours'] != nearest_duration:
+                continue
             currency, amount = offer['currency'], offer['unit_price']
             minima[currency] = min(minima.get(currency, amount), amount)
         hotel['from_prices'] = [{'currency': currency, 'price': price} for currency, price in sorted(minima.items())]
-    return list(results.values())
+    hotels = list(results.values())
+    if data['kind'] == 'hourly':
+        for hotel in hotels:
+            hotel['room_types'].sort(key=lambda room: (room['selected_offer']['duration_hours'], room['selected_offer']['unit_price'], room['id']))
+        hotels.sort(key=lambda hotel: (hotel['room_types'][0]['selected_offer']['duration_hours'], hotel['room_types'][0]['selected_offer']['unit_price'], hotel['id']))
+    return hotels

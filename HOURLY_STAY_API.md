@@ -892,3 +892,21 @@ DELETE /api/v1/admin/hourly/notifications/{id}/
 Deletes only the notification from visible feeds; the booking and notification audit row remain stored. `/admin/hourly/notification-list/{id}/` also supports POST read-state changes and DELETE. Deleted notifications cannot be marked read again. Existing legacy notification list/read-all/read-one operations remain supported and omit deleted rows.
 
 The Postman folder **Hourly booking cards and notifications - OTA style** includes seven requests with full real test-fixture response examples for both feeds, room/guest search, new-only unread filtering, read/noted/unread, and deletion.
+
+### Availability matched rates and nearest hourly durations
+
+Dated availability returns only the searched kind in each room type's `rates`:
+`day` search returns `day` data with `night: null` and `hourly: null`; `night`
+search behaves equivalently. Hourly search returns a one-element `hourly` list,
+with exactly one entry in that rate's `prices`; `day` and `night` are null.
+The date-free configured room-type catalog continues to expose all configured rates.
+
+For a requested 3 hours, availability considers configured durations of 3 hours
+and longer. Each room type returns its shortest bookable duration, checking the
+full actual interval plus cleaning time. Exact 3-hour hotels precede 4-hour,
+5-hour, then 6-hour hotels; price breaks duration ties. Shorter stays are excluded.
+`selected_offer` and `booking_selection` contain the actual matched duration and
+price, so forward `booking_selection` to estimate/create. The top-level `search`
+retains the original requested duration. Core dated hourly directory ordering
+uses the matching Booking Engine order before pagination. Deploy both services
+for directory ordering; no database migration is required for this search change.

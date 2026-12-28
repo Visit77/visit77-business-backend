@@ -854,6 +854,11 @@ class HotelDocumentSequence(models.Model):
         constraints = [models.UniqueConstraint(fields=["hotel", "year", "kind"], name="uniq_hotel_document_year_kind")]
 
 
+class HourlyBookingYearSequence(models.Model):
+    year = models.PositiveSmallIntegerField(primary_key=True)
+    last_value = models.PositiveIntegerField(default=0)
+
+
 class OTABookingYearSequence(models.Model):
     year = models.PositiveSmallIntegerField(primary_key=True)
     last_value = models.PositiveIntegerField(default=0)
@@ -1045,7 +1050,16 @@ class Booking(models.Model):
             if self.source == self.Source.PMS and not self.reservation_code:
                 self.reservation_code = _next_document_number(self.hotel, "RES")
             if not self.booking_code:
-                self.booking_code = _random_booking_code()
+                if self.source == self.Source.HOURLY:
+                    year = _hotel_year(self.hotel)
+                    sequence, _ = HourlyBookingYearSequence.objects.select_for_update().get_or_create(year=year)
+                    sequence.last_value += 1
+                    if sequence.last_value > 999999:
+                        raise ValueError("Hourly booking sequence exhausted for this year.")
+                    sequence.save(update_fields=["last_value"])
+                    self.booking_code = f"V77-HRS-{year % 100:02d}-{sequence.last_value:06d}"
+                else:
+                    self.booking_code = _random_booking_code()
             elif (
                 self.source == self.Source.OTA
                 and self.status == self.Status.CONFIRMED

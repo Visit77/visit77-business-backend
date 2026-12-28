@@ -141,6 +141,24 @@ class BookingCodeTests(TestCase):
             quantity=1,
         )
 
+    @patch("booking.models._hotel_year", return_value=2026)
+    def test_hourly_code_sequence_is_global_and_stable(self, year_mock):
+        other = Hotel.objects.create(core_business_id=987654399, name="Other")
+        def create(hotel, reference):
+            return Booking.objects.create(hotel=hotel, reference=reference, source="hourly",
+                check_in=date(2026, 9, 1), check_out=date(2026, 9, 2),
+                contact_name="Guest", contact_phone="09123456789")
+        first = create(self.hotel, "HRS-1")
+        second = create(other, "HRS-2")
+        self.assertEqual(first.booking_code, "V77-HRS-26-000001")
+        self.assertEqual(second.booking_code, "V77-HRS-26-000002")
+        first.contact_name = "Updated"
+        first.save(update_fields=["contact_name"])
+        first.refresh_from_db()
+        self.assertEqual(first.booking_code, "V77-HRS-26-000001")
+        year_mock.return_value = 2027
+        self.assertEqual(create(self.hotel, "HRS-3").booking_code, "V77-HRS-27-000001")
+
     def test_code_is_allocated_and_serialized(self):
         booking = self.create_booking("TEST-CODE-1")
 

@@ -723,11 +723,14 @@ class HourlyHotelIdsView(APIView):
             kinds = data.get('kinds', [])
             if kinds and search_data['kind'] not in kinds:
                 raise ValidationError({'kind': 'Must match the selected stay kinds.'})
-            ids = []
+            matches = []
             for start in range(0, len(data['business_ids']), 200):
                 scope = data['business_ids'][start:start + 200]
-                ids.extend(h['core_business_id'] for h in search(dict(search_data, core_business_ids=scope)))
-            return success({'hourly_business_ids': ids})
+                matches.extend(search(dict(search_data, core_business_ids=scope)))
+            if search_data['kind'] == 'hourly':
+                matches.sort(key=lambda hotel: (hotel['room_types'][0]['selected_offer']['duration_hours'],
+                    hotel['room_types'][0]['selected_offer']['unit_price'], hotel['id']))
+            return success({'hourly_business_ids': [hotel['core_business_id'] for hotel in matches]})
         if not data['business_ids']:
             return success({'hourly_business_ids': []})
         from booking.hourly_discovery import discover
@@ -784,7 +787,7 @@ class HourlyHotelRateSummariesView(APIView):
             rows = []
             for start in range(0, len(ids), 200):
                 for hotel in search(dict(selection, core_business_ids=ids[start:start+200])):
-                    room = min(hotel['room_types'], key=lambda room: (room['selected_offer']['grand_total'], room['id']))
+                    room = min(hotel['room_types'], key=lambda room: (room['selected_offer']['duration_hours'] if selection['kind'] == 'hourly' else 0, room['selected_offer']['grand_total'], room['id']))
                     offer = room['selected_offer']
                     kind = selection['kind']
                     configured = (next(rate for rate in room['rates']['hourly'] if rate['id'] == room['matched_rate_id'])
