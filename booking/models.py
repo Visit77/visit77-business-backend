@@ -363,7 +363,6 @@ class RoomTypeMealPlan(models.Model):
             return Decimal("0")
         return self.meal_plan.foreign_usd_display_price if self.use_hotel_default_price else self.foreign_usd_display_price
 
-
 class PhysicalRoom(models.Model):
     class Status(models.TextChoices):
         VACANT = "vacant", "Vacant"
@@ -1685,3 +1684,4 @@ class BookingCoupon(models.Model):
 from booking.hourly_models import (HourlyPackage, HourlyPackageRoomType, HourlyRate,
     HourlyRoom, HourlyClosure, HourlyStay, HourlyReservation)
 from booking.hourly_models import HourlyNotification
+from booking.notification_models import BookingNotificationDelivery

@@ -24,6 +24,7 @@ class HourlyMultipleRoomTests(TestCase):
         self.hotel.ota_invoice_charges={'taxes':[{'title':'Tax','mode':'percentage','value':'10'}],
             'service_charges':[{'title':'Service charge','mode':'percentage','value':'5'},
                               {'title':'Per room','mode':'fixed','value':'100','calculation_basis':'per_room_per_night'}]}
+        self.hotel.pms_invoice_charges = {'taxes': [{'title': 'PMS Tax', 'mode': 'percentage', 'value': '20'}], 'service_charges': []}
         self.hotel.save()
 
     def post(self,path,data,**extra):
@@ -35,9 +36,9 @@ class HourlyMultipleRoomTests(TestCase):
         quote=estimate.data['data']
         self.assertEqual(quote['quantity'],3)
         self.assertEqual(quote['room_total'],90000)
-        self.assertEqual(quote['service_charge_total'],4800)
-        self.assertEqual(quote['tax_total'],9000)
-        self.assertEqual(quote['grand_total'],103800)
+        self.assertEqual(quote['service_charge_total'],0)
+        self.assertEqual(quote['tax_total'],0)
+        self.assertEqual(quote['grand_total'],90000)
         response=self.post('bookings/',dict(self.selection,**self.contact),HTTP_IDEMPOTENCY_KEY='multi-test')
         self.assertEqual(response.status_code,201,response.data)
         booking=Booking.objects.get(pk=response.data['data']['id'])
@@ -46,8 +47,11 @@ class HourlyMultipleRoomTests(TestCase):
         self.assertEqual(stay.reservations.count(),3)
         self.assertEqual(set(stay.reservations.values_list('physical_room__room_type_id',flat=True)),{self.room_type.pk,self.other.pk})
         invoice=booking.invoices.get()
-        self.assertEqual(invoice.total,Decimal('103800'))
+        self.assertEqual(invoice.total,Decimal('90000'))
         self.assertEqual(invoice.total,booking.grand_total)
+        self.assertEqual(invoice.charge_snapshot, {'taxes': [], 'service_charges': []})
+        self.assertEqual(invoice.tax_total, 0)
+        self.assertEqual(invoice.lines.count(), 2)
         data=InvoiceSerializer(invoice).data
         self.assertEqual(len(data['charge_groups']['room_charges']['lines']),2)
         self.assertEqual(data['charge_groups']['room_charges']['lines'][0]['description'],
@@ -99,17 +103,17 @@ class HourlyMultipleRoomTests(TestCase):
         self.assertEqual(booking.hourly_stay.reservations.count(),3)
         self.assertEqual(set(booking.hourly_stay.reservations.values_list('physical_room__room_type_id',flat=True)),{self.room_type.pk,self.other.pk})
 
-    def test_no_adults_children_required_and_guest_charge_count_matches(self):
+    def test_no_adults_children_required_and_ota_guest_fee_does_not_apply(self):
         self.hotel.ota_invoice_charges={'taxes':[], 'service_charges':[{'title':'Guest fee','mode':'fixed','value':'100','calculation_basis':'per_guest_per_night'}]}
         self.hotel.save()
         guests=[{'name':'A','phone':'09','is_primary':True},{'name':'B','phone':'08'}]
         selection=dict(self.selection,guests=guests)
         estimate=self.post('estimate/',selection)
         self.assertEqual(estimate.status_code,200,estimate.data)
-        self.assertEqual(estimate.data['data']['grand_total'],90200)
+        self.assertEqual(estimate.data['data']['grand_total'],90000)
         response=self.post('bookings/',dict(selection,**self.contact))
         self.assertEqual(response.status_code,201,response.data)
-        self.assertEqual(response.data['data']['grand_total'],90200)
+        self.assertEqual(response.data['data']['grand_total'],90000)
 
     def test_public_nested_physical_selection_is_forbidden(self):
         import copy
@@ -125,7 +129,7 @@ class HourlyMultipleRoomTests(TestCase):
         self.assertEqual(response.status_code,201,response.data)
         self.assertEqual(len(response.data['data']['invoices']),1)
         booking=Booking.objects.get(pk=response.data['data']['id'])
-        paid=self.post(f'bookings/{booking.pk}/payments/',{'amount':'103800','provider':'cash'})
+        paid=self.post(f'bookings/{booking.pk}/payments/',{'amount':'90000','provider':'cash'})
         self.assertEqual(paid.status_code,200,paid.data)
         booking.refresh_from_db()
         self.assertEqual(booking.status,'confirmed')
@@ -175,3 +179,19 @@ class HourlyMultipleRoomTests(TestCase):
         response = self.post('estimate/', selection)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['data']['core_business_id'], self.hotel.core_business_id)
+
+    def test_shared_invoice_config_does_not_apply_ota_or_pms_rules_to_hourly(self):
+        from booking.services import create_invoice, _replace_invoice_lines
+        response = self.post('bookings/', dict(self.selection, **self.contact))
+        self.assertEqual(response.status_code, 201, response.data)
+        booking = Booking.objects.get(pk=response.data['data']['id'])
+        for scope in (Invoice.ChargeScope.OTA, Invoice.ChargeScope.PMS):
+            lines = [{'description': 'Manual service', 'quantity': 1, 'unit_price': 1000}]
+            invoice = create_invoice(booking, Invoice.Type.EXTRA_SERVICE, lines,
+                                     charge_scope=scope, apply_config=True)
+            self.assertEqual(invoice.total, 1000)
+            self.assertEqual(invoice.charge_snapshot, {'taxes': [], 'service_charges': []})
+            _replace_invoice_lines(invoice, lines, apply_config=True)
+            invoice.refresh_from_db()
+            self.assertEqual(invoice.total, 1000)
+            self.assertEqual(invoice.tax_total, 0)

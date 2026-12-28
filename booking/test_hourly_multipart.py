@@ -56,7 +56,7 @@ class HourlyMultipartTests(TestCase):
         self.assertTrue(data['guests'][0]['is_primary'])
         booking = Booking.objects.get(pk=data['id'])
         self.assertEqual(booking.hourly_stay.reservations.count(), 4)
-        self.assertEqual(booking.grand_total, 207400)
+        self.assertEqual(booking.grand_total, 180000)
         repeated = self.client.post('/api/v1/public/hourly/bookings/', fields, format='multipart', HTTP_IDEMPOTENCY_KEY='night-form')
         self.assertEqual(repeated.status_code, 200, repeated.data)
         self.assertEqual(booking.invoices.count(), 1)
@@ -68,7 +68,7 @@ class HourlyMultipartTests(TestCase):
             content_type='application/x-www-form-urlencoded')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(len(response.data['data']['rooms']), 2)
-        self.assertEqual(response.data['data']['grand_total'], 103800)
+        self.assertEqual(response.data['data']['grand_total'], 90000)
 
     def test_json_encoded_arrays_in_multipart(self):
         fields = {key: str(value) for key, value in self.selection.items() if key != 'rooms'}

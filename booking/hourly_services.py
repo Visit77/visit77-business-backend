@@ -263,10 +263,6 @@ def create_stay(data, idempotency_key=None):
                         'duration_hours':row['duration_hours'],'nights':1,
                         'display_title':row['room_type_name'],
                         'display_description':room_charge_description(row)}})
-    for index,charge in enumerate(payload['invoice_charges'].get('service_charges',[])):
-        if Decimal(charge['amount']):
-            lines.append({'description':charge['title'],'quantity':1,'unit_price':Decimal(charge['amount']),
-                          'metadata':{'line_type':'invoice_service_charge','charge_index':index}})
     invoice=create_invoice(booking, Invoice.Type.ROOM_BOOKING,lines,tax_total=payload['tax_total'],
         charge_scope=Invoice.ChargeScope.OTA,charge_snapshot=payload['invoice_charges'],note='Hourly stay')
     if invoice.total != booking.grand_total:

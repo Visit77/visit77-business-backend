@@ -1,3 +1,4 @@
+from booking.notification_views import BookingNotificationDeliveryView
 from booking.core_room_rates import CoreRoomTypeRatePlansView
 from booking.coupon_views import CouponCampaignAdminView, CouponCampaignDetailView, CouponCampaignDiscoveryView, CouponClaimView, MyCouponDetailView, MyCouponsView
 from booking.directory_pricing import AdminDirectoryMinimumPricesView
@@ -121,6 +122,7 @@ router.register("superadmin/add-on-templates", SuperAdminAddOnTemplateViewSet, b
 router.register("superadmin/add-on-template-requests", SuperAdminAddOnTemplateRequestViewSet, basename="superadmin-add-on-template-request")
 
 urlpatterns = [
+    path("admin/bookings/<uuid:booking_id>/notification-deliveries/", BookingNotificationDeliveryView.as_view()),
     path("superadmin/remittance-actors/", SuperAdminRemittanceActorListCreateView.as_view()),
     path("superadmin/remittance-actors/<uuid:actor_id>/", SuperAdminRemittanceActorDeleteView.as_view()),
     path("superadmin/remittance-commission-rates/", SuperAdminCommissionRateView.as_view()),

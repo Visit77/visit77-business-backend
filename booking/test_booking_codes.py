@@ -885,6 +885,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_confirmation_sms_uses_booking_code(self, send_sms_mock):
         booking = self.create_booking("INTERNAL-SMS-REFERENCE")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.add_confirmation_rooms(booking)
         Guest.objects.create(
             booking=booking,
@@ -903,6 +904,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_confirmation_sms_prefers_booking_contact_phone(self, send_sms_mock):
         booking = self.create_booking("CONTACT-PHONE-PRIORITY")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         booking.contact_phone = "09999999999"
         booking.save(update_fields=["contact_phone"])
         Guest.objects.create(
@@ -937,6 +939,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.email.EmailMultiAlternatives")
     def test_ota_confirmation_also_emails_hotel_verification_contact(self, email_class_mock):
         booking = self.create_booking("OTA-HOTEL-EMAIL")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_email": "hotel-bookings@example.com",
         }
@@ -963,6 +966,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.email.EmailMultiAlternatives")
     def test_ota_guest_and_hotel_email_can_run_as_independent_tasks(self, email_class_mock):
         booking = self.create_booking("OTA-SPLIT-EMAIL")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_email": "hotel-bookings@example.com",
         }
@@ -984,6 +988,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_ota_confirmation_also_texts_hotel_verification_contact(self, send_sms_mock):
         booking = self.create_booking("OTA-HOTEL-SMS")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_phone_number": "+959333333333",
         }
@@ -1005,6 +1010,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_ota_guest_and_hotel_sms_can_run_as_independent_tasks(self, send_sms_mock):
         booking = self.create_booking("OTA-SPLIT-SMS")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_phone_number": "+95 9 333-333-333",
         }
@@ -1031,6 +1037,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_permanently_rejected_sms_is_not_raised_for_retry(self, send_sms_mock):
         booking = self.create_booking("OTA-INVALID-SMS")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         Guest.objects.create(
             booking=booking,
             name="Invalid SMS Guest",
@@ -1061,21 +1068,24 @@ class BookingCodeTests(TestCase):
             type("Result", (), {"id": "hotel-sms-task"})(),
         ]
 
-        result = queue_booking_confirmation_notifications("booking-id")
+        booking = self.create_booking("DISPATCH-NOTI")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
+        with patch("booking.tasks.create_and_queue_ota_booking_notification", return_value={}):
+            result = queue_booking_confirmation_notifications(str(booking.pk))
 
         self.assertEqual(
             email_delay.call_args_list,
             [
-                call("booking-id", "guest"),
-                call("booking-id", "hotel"),
-                call("booking-id", "visit77"),
+                call(str(booking.pk), "guest"),
+                call(str(booking.pk), "hotel"),
+                call(str(booking.pk), "visit77"),
             ],
         )
         self.assertEqual(
             sms_delay.call_args_list,
             [
-                call("booking-id", "guest"),
-                call("booking-id", "hotel"),
+                call(str(booking.pk), "guest"),
+                call(str(booking.pk), "hotel"),
             ],
         )
         self.assertEqual(result["guest_email_task_id"], "guest-email-task")

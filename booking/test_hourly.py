@@ -469,7 +469,8 @@ class HourlyTests(TestCase):
         unlinked=RoomType.objects.create(hotel=self.hotel,core_room_type_id=21,name='Not in any package')
         room=PhysicalRoom.objects.create(hotel=self.hotel,room_type=unlinked,room_number='X1')
         HourlyRoom.objects.create(physical_room=room)
-        self.book(quantity=2) # One booking spanning two physical rooms must count once.
+        confirmed = self.book(quantity=2) # One booking spanning two physical rooms must count once.
+        Booking.objects.filter(pk=confirmed.booking_id).update(status='confirmed')
         canceled=self.book(start_at=(self.start+timedelta(days=1)).isoformat())
         Booking.objects.filter(pk=canceled.booking_id).update(status='canceled')
         expired=self.book(start_at=(self.start+timedelta(days=2)).isoformat())
@@ -509,16 +510,27 @@ class HourlyTests(TestCase):
         self.hotel.inventory_mode='room_type_count';self.hotel.save()
         self.assertEqual(self.client.get(url,**self.headers).status_code,200)
 
-    def test_room_quantity_ignores_completed_and_past_confirmed_but_counts_overdue_in_house(self):
+    def test_room_quantity_counts_only_display_statuses_including_completed_and_past_confirmed(self):
         stay=self.book()
         Booking.objects.filter(pk=stay.booking_id).update(status='checked_out')
         response=self.client.get(self.base+'room-quantity/',**self.headers)
-        self.assertEqual(response.data['data']['total_booking_count'],0)
+        self.assertEqual(response.data['data']['total_booking_count'],1)
         stay.start_at=timezone.now()-timedelta(hours=5)
         stay.end_at=timezone.now()-timedelta(hours=2)
         stay.blocked_until=timezone.now()-timedelta(hours=1)
         stay.save()
         Booking.objects.filter(pk=stay.booking_id).update(status='confirmed')
-        self.assertEqual(self.client.get(self.base+'room-quantity/',**self.headers).data['data']['total_booking_count'],0)
+        self.assertEqual(self.client.get(self.base+'room-quantity/',**self.headers).data['data']['total_booking_count'],1)
         Booking.objects.filter(pk=stay.booking_id).update(status='checked_in')
         self.assertEqual(self.client.get(self.base+'room-quantity/',**self.headers).data['data']['total_booking_count'],1)
+
+    def test_room_quantity_excludes_pending_waiting_cancelled_and_expired_at_all_levels(self):
+        stay = self.book()
+        for status in ['pending_payment', 'waiting_payment', 'canceled', 'expired']:
+            Booking.objects.filter(pk=stay.booking_id).update(status=status,
+                hold_expires_at=timezone.now() + timedelta(minutes=10))
+            response = self.client.get(self.base+'room-quantity/', **self.headers)
+            data = response.data['data']
+            self.assertEqual(data['total_booking_count'], 0)
+            self.assertTrue(all(card['booking_count'] == 0 for card in data['room_types']))
+            self.assertTrue(all(room['booking_count'] == 0 for card in data['room_types'] for room in card['rooms']))

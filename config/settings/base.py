@@ -173,7 +173,14 @@ CELERY_TASK_ROUTES = {
 }
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TIMEZONE = TIME_ZONE
+BOOKING_NOTIFICATION_RECOVERY_BATCH_SIZE = env.int("BOOKING_NOTIFICATION_RECOVERY_BATCH_SIZE", default=100)
+BOOKING_NOTIFICATION_SEND_LEASE_SECONDS = env.int("BOOKING_NOTIFICATION_SEND_LEASE_SECONDS", default=300)
+
 CELERY_BEAT_SCHEDULE = {
+    "recover-unsent-booking-notifications-every-minute": {
+        "task": "booking.tasks.recover_pending_booking_notifications_task",
+        "schedule": crontab(minute="*"),
+    },
     "apply-upcoming-room-rates": {
         "task": "booking.tasks.apply_upcoming_room_rates_task",
         "schedule": crontab(minute="*"),
@@ -211,6 +218,7 @@ EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 EMAIL_HOST = env("EMAIL_HOST")
 EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=30)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)

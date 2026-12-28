@@ -1,4 +1,4 @@
-"""Room Quantity cards: configured package types, enabled rooms and live counts."""
+"""Room Quantity cards: configured package types, enabled rooms and booking-status counts."""
 from collections import defaultdict
 from zoneinfo import ZoneInfo
 from django.db.models import Q
@@ -25,15 +25,12 @@ def room_quantity(hotel, *, package_id=None, room_type_id=None):
         .values_list('physical_room_id', flat=True))
     from booking.hourly_closures import closure_statuses
     statuses = closure_statuses(rooms, hotel)
-    active_reservations = HourlyReservation.objects.filter(physical_room_id__in=room_ids,
-        stay__booking__hotel=hotel).filter(
-        Q(stay__booking__status=Booking.Status.CHECKED_IN)
-        | Q(stay__booking__status=Booking.Status.CONFIRMED, stay__end_at__gt=now)
-        | Q(stay__booking__status__in=Booking.PAYMENT_PENDING_STATUSES,
-            stay__booking__hold_expires_at__gt=now, stay__end_at__gt=now)
+    booked_reservations = HourlyReservation.objects.filter(
+        physical_room_id__in=room_ids, stay__booking__hotel=hotel,
+        stay__booking__status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT],
     ).values_list('physical_room_id', 'stay_id')
     bookings_by_room = defaultdict(set)
-    for physical_room_id, stay_id in active_reservations:
+    for physical_room_id, stay_id in booked_reservations:
         bookings_by_room[physical_room_id].add(stay_id)
     rooms_by_type = defaultdict(list)
     bookings_by_type = defaultdict(set)

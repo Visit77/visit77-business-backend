@@ -2249,7 +2249,7 @@ def create_invoice(
         subtotal += line_total
         normalized_lines.append((item, quantity, unit_price, line_total))
     if apply_config:
-        config = (
+        config = {} if booking.source == Booking.Source.HOURLY else (
             booking.hotel.ota_invoice_charges
             if charge_scope == Invoice.ChargeScope.OTA else booking.hotel.pms_invoice_charges
         )
@@ -2654,7 +2654,7 @@ def _replace_invoice_lines(
         else invoice.charge_snapshot or {"taxes": [], "service_charges": []}
     )
     if apply_config:
-        config = (
+        config = {} if invoice.booking.source == Booking.Source.HOURLY else (
             invoice.booking.hotel.ota_invoice_charges
             if invoice.charge_scope == Invoice.ChargeScope.OTA
             else invoice.booking.hotel.pms_invoice_charges

@@ -215,7 +215,8 @@ def send_booking_confirmation_email(booking, recipient_email=None):
         primary_guest = booking.guests.order_by("id").first()
 
     if not primary_guest:
-        return
+        from types import SimpleNamespace
+        primary_guest = SimpleNamespace(name=booking.contact_name, email=booking.contact_email)
 
     recipient_email = recipient_email or booking.contact_email or primary_guest.email
 
@@ -272,5 +273,4 @@ View booking: {booking_url}
                 receipt_file.read(),
                 "application/pdf",
             )
-    email.send(fail_silently=False)
-    return True
+    return bool(email.send(fail_silently=False))
