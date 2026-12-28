@@ -106,6 +106,7 @@ class HourlyNotification(models.Model):
     event = models.CharField(max_length=24)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
+    is_deleted = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-created_at', '-id']

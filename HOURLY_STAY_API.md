@@ -821,3 +821,74 @@ Room-charge descriptions use `1 x Hourly (3) x MMK 300000`, `2 x Day Stay x MMK 
 The shared `GET /api/v1/public/bookings/{public_token}/` endpoint also includes `check_in_date`, `start_time`, and `end_time` when the booking source is hourly. These fields use the hotel timezone and the same actual session timestamps as the dedicated hourly detail endpoint. Other booking sources retain their existing response shape.
 
 For hourly-source bookings, the shared public booking detail also returns `rate_type` (`day`, `night`, or `hourly`) and numeric `duration_hours` calculated from the actual session start/end; fractional durations are retained.
+
+## OTA-style hourly booking and notification feeds
+
+New admin UI list endpoints, scoped using `X-Booking-Admin-Key` and `X-Booking-Business-ID` (Core business ID):
+
+```http
+GET /api/v1/admin/hourly/booking-list/?limit=20&offset=1
+GET /api/v1/admin/hourly/notification-list/?category=hourly&limit=20&offset=1
+```
+
+Run the Booking service migration **0098** before deploying this change:
+
+```bash
+python manage.py migrate --settings=config.settings.production
+```
+
+Migration 0098 adds `HourlyNotification.is_deleted` for OTA-style soft deletion. Existing notifications are retained and remain visible. No Core migration is required.
+
+### Booking cards
+
+The booking list returns `data.rooms` in the OTA record card style. One row is one allocated physical room in one hourly booking; a booking containing two Double rooms and one Deluxe produces three cards. `count` is the number of matching room cards, not unique bookings. Pagination is applied in the database, with `offset` a **1-based page number**, `limit` default 20 (maximum 100), and stable ordering by session start descending and reservation ID descending.
+
+The response includes `count`, `returned_count`, `limit`, `offset`, `total_pages`, `has_next`, `has_previous`, `timezone`, `ordering`, and `rooms`. Room rows contain:
+
+- `id` / `hourly_reservation_id`, physical/Core room IDs, room number, building/floor.
+- OTA room card details: room type/name, beds/bed type, view, area/unit/area text and standard.
+- Booking ID/code/reference/status, primary guest ID/name/phone and contact fields.
+- `rate_type`, `duration_hours`, `start_at`, `end_at`, hotel-local `check_in_date`, `start_time`, `end_time`, and `stay_label`.
+- Creation timestamp, hotel-local `created_date`, `created_time`, `created_days_ago` and `created_label`.
+- `quantity: 1`, `room_type_quantity`, `booking_quantity`, `amount`, `unit_price`, `currency`, `booking_grand_total`, and the admin booking `detail_url`.
+
+`amount`/`unit_price` are the frozen **per-physical-room base stay rate**. `booking_grand_total` is the complete booking amount including shared charges and is repeated on its cards; do not sum that field across cards. This feed is for room display, not revenue aggregation.
+
+Default booking statuses match OTA records: `confirmed`, `checked_in`, `checked_out`. An explicit `status` can retrieve another valid status such as `pending_payment` or `canceled`. Additional filters:
+
+```text
+search=room number, room type name, booking code, contact or guest name/phone/email
+rate_type=day|night|hourly
+date=YYYY-MM-DD
+date_from=YYYY-MM-DD
+date_to=YYYY-MM-DD
+```
+
+Dates filter the **hotel-local session start date**. Group cards on the frontend by `check_in_date`; use `created_date` for the card's booking-created date. Date groups can span pages; pagination is over cards, not date groups. Existing `/admin/hourly/bookings/`, `/guests/`, `/room-board/` and booking-detail responses retain their shapes.
+
+### Notification feed
+
+The notification list returns the OTA-style `data.results` envelope with `count`, `returned_count`, `limit`, `offset`, `total_pages`, next/previous flags, `timezone`, `unread_count`, and `today_unread_count`. A notification is one persisted booking event, not one room card. Pending/unpaid checkout notifications remain available through the legacy notification endpoint; this UI feed shows notifications for confirmed, checked-in, checked-out, and canceled bookings.
+
+Each result provides `id`, `hotel_id`, `business_id`, booking ID/code, `body`, `event`, `noti_type`, `read`, `noted`, `read_at`, `created`, `updated`, hotel-local creation date/time/label, and `is_deleted`. OTA navigation keys (`image`, `from_user`, `to_user`, `to_page`, `blog`) are also provided. `payload` is the JSON string for OTA compatibility; `payload_data` is the parsed object with guest contact, stay interval, kind/duration/date/time, quantity, all allocated room cards, and booking `detail_url`.
+
+Filters: `category=hourly|bookings|updated|cancelled|payments`, `read=true|false`, `unread=true|false`, `search`, and date/range filters. `bookings` selects `new_booking`; `updated` selects payment/check-in/check-out events; `cancelled` selects cancellation. Notification date filters use the **event's hotel-local creation date**. Unread counts apply to the category/search/date scope before read/unread selection and before pagination; `today_unread_count` supplies the Today/New badge. Group results by `created_date`.
+
+`noted` is an alias for the read state, matching the UI badge; it is not a separately saved staff note.
+
+```http
+POST /api/v1/admin/hourly/notifications/{id}/read/
+Content-Type: application/json
+
+{}
+```
+
+This marks read/noted. The equivalent `/noted/` endpoint also accepts `{}`. To restore unread state, send `{"read": false}` to either endpoint. Repeating the same action is safe. Both return the updated notification object.
+
+```http
+DELETE /api/v1/admin/hourly/notifications/{id}/
+```
+
+Deletes only the notification from visible feeds; the booking and notification audit row remain stored. `/admin/hourly/notification-list/{id}/` also supports POST read-state changes and DELETE. Deleted notifications cannot be marked read again. Existing legacy notification list/read-all/read-one operations remain supported and omit deleted rows.
+
+The Postman folder **Hourly booking cards and notifications - OTA style** includes seven requests with full real test-fixture response examples for both feeds, room/guest search, new-only unread filtering, read/noted/unread, and deletion.

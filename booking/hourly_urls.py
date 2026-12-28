@@ -1,7 +1,13 @@
 from django.urls import path
 from booking import hourly_views as v
+from booking.hourly_list_views import HourlyBookingListView, HourlyNotificationListView, HourlyNotificationStateView
 
 urlpatterns = [
+    path('admin/hourly/booking-list/', HourlyBookingListView.as_view()),
+    path('admin/hourly/notification-list/', HourlyNotificationListView.as_view()),
+    path('admin/hourly/notifications/<int:pk>/read/', HourlyNotificationStateView.as_view()),
+    path('admin/hourly/notifications/<int:pk>/noted/', HourlyNotificationStateView.as_view()),
+
     path('admin/hourly/rate-summaries/', v.HourlyHotelRateSummariesView.as_view()),
     path('admin/hourly/hotel-ids/', v.HourlyHotelIdsView.as_view()),
     path('admin/hourly/packages/', v.PackagesView.as_view()),
@@ -25,6 +31,7 @@ urlpatterns = [
     path('admin/hourly/payments/core-success/', v.CorePaymentView.as_view()),
     path('admin/hourly/notifications/', v.NotificationsView.as_view()),
     path('admin/hourly/notifications/<int:pk>/', v.NotificationsView.as_view()),
+    path('admin/hourly/notification-list/<int:pk>/', HourlyNotificationStateView.as_view()),
     path('admin/hourly/revenue/', v.RevenueView.as_view()),
     path('public/hourly/room-types/', v.PublicHourlyRoomTypesView.as_view()),
     path('public/hourly/hotels/', v.PublicHotelsView.as_view()),
