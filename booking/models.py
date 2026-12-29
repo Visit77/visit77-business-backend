@@ -54,6 +54,7 @@ class Hotel(models.Model):
         WEEKLY = "weekly", "One time a week"
         TWICE_WEEKLY = "twice_weekly", "Two times a week"
         THREE_TIMES_WEEKLY = "three_times_weekly", "Three times a week"
+        FIVE_TIMES_WEEKLY = "five_times_weekly", "Five times a week (Monday–Friday)"
 
     core_business_id = models.PositiveBigIntegerField(unique=True)
     document_code = models.CharField(max_length=4, unique=True, editable=False)
@@ -68,7 +69,7 @@ class Hotel(models.Model):
     remittance_payout_option = models.CharField(
         max_length=24,
         choices=RemittancePayoutOption.choices,
-        default=RemittancePayoutOption.THREE_TIMES_WEEKLY,
+        default=RemittancePayoutOption.FIVE_TIMES_WEEKLY,
         db_index=True,
     )
     previous_remittance_payout_option = models.CharField(
@@ -1699,3 +1700,4 @@ from booking.hourly_models import (HourlyPackage, HourlyPackageRoomType, HourlyR
     HourlyRoom, HourlyClosure, HourlyStay, HourlyReservation)
 from booking.hourly_models import HourlyNotification
 from booking.notification_models import BookingNotificationDelivery
+from booking.pms_charge_models import PMSStayCharge, PMSPaymentOperation

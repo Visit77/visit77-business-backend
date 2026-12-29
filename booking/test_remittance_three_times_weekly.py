@@ -15,9 +15,9 @@ from booking.remittance_views import SuperAdminHotelPayoutOptionView, SuperAdmin
 
 class ThreeTimesWeeklyRemittanceTests(TestCase):
     def setUp(self):
-        self.hotel = Hotel.objects.create(core_business_id=77, name='Hotel', timezone='Asia/Yangon', package='ota')
+        self.hotel = Hotel.objects.create(core_business_id=77, name='Hotel', timezone='Asia/Yangon', package='ota', remittance_payout_option='three_times_weekly')
 
-    def test_default_and_all_days_partition_without_overlap(self):
+    def test_three_times_weekly_all_days_partition_without_overlap(self):
         self.assertEqual(self.hotel.remittance_payout_option, 'three_times_weekly')
         monday = date(2026, 11, 2)
         expected = [(0, 1), (0, 1), (2, 3), (2, 3), (4, 6), (4, 6), (4, 6)]
@@ -72,6 +72,7 @@ class ThreeTimesWeeklyRemittanceTests(TestCase):
         self.assertEqual(OTARemittanceItem.objects.count(), 7)
 
     def test_superadmin_choices_and_list_filter_accept_new_option(self):
+        OTARemittance.objects.create(hotel=self.hotel,period_from=date(2026,11,2),period_to=date(2026,11,3),status='pending',net_remittance_amount=100)
         user = SimpleNamespace(is_authenticated=True, is_superuser=True)
         request = APIRequestFactory().get('/')
         force_authenticate(request, user=user)

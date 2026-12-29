@@ -528,6 +528,9 @@ def current_week_period(today=None, hotel=None):
 
 def payout_periods_for_week(hotel, monday):
     option = hotel.remittance_payout_option_for(monday)
+    if option == Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY:
+        return [(monday + timedelta(days=day), monday + timedelta(days=day)) for day in range(4)] + [
+            (monday + timedelta(days=4), monday + timedelta(days=6))]
     if option == Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY:
         return [(monday, monday + timedelta(days=1)),
                 (monday + timedelta(days=2), monday + timedelta(days=3)),
@@ -560,7 +563,7 @@ def refresh_current_week_remittance(hotel, today=None, sync_ledger=True):
     )
     for period_from, period_to in stale_periods:
         generate_weekly_remittance(hotel, period_from, period_to)
-    if hotel.remittance_payout_option_for(local_today) == Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY:
+    if hotel.remittance_payout_option_for(local_today) in {Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY, Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY}:
         for period_from, period_to in payout_periods_for_week(hotel, week_from):
             if period_to < local_today:
                 generate_weekly_remittance(hotel, period_from, period_to)
@@ -588,9 +591,11 @@ def generate_previous_week_remittances(today=None):
     results = []
     for hotel in Hotel.objects.filter(is_active=True):
         local_today = today or timezone.now().astimezone(hotel_timezone(hotel)).date()
+        if hotel.remittance_payout_option_for(local_today) == Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY and local_today.weekday() >= 5:
+            continue
         current_monday, _ = current_week_period(local_today)
         cutoff = current_monday
-        if hotel.remittance_payout_option_for(local_today) == Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY:
+        if hotel.remittance_payout_option_for(local_today) in {Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY, Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY}:
             cutoff, _ = active_payout_period(hotel, local_today)
         start, end = active_payout_period(hotel, cutoff - timedelta(days=1))
         result = generate_weekly_remittance(hotel, start, end)

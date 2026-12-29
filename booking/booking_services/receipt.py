@@ -29,7 +29,7 @@ from booking.money_display import format_money as _money
 
 DOCUMENT_FONT = "NotoSansMyanmar"
 DOCUMENT_FONT_BOLD = "NotoSansMyanmar-Bold"
-PDF_RENDER_VERSION = 12
+PDF_RENDER_VERSION = 13
 MYANMAR_TEXT_RE = re.compile(r"[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]")
 
 
@@ -657,9 +657,12 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
         room_total = Decimal(invoice["room_charge_total"]) + Decimal(invoice["extra_bed_total"])
     else:
         room_total = Decimal(invoice["room_charge_total"]) + Decimal(invoice["extra_bed_total"])
-    amount_rows.append(("<b>Total Room Charge</b>", f"<b>{_money(room_total, currency)}</b>"))
-    section_ends.append(len(amount_rows))
-    amount_rows.append(("<font color='#2563EB'><b>ADDITIONAL CHARGES</b></font>", ""))
+    service_only = any((line.get("metadata") or {}).get("stay_charge_id") for line in invoice["lines"])
+    if not service_only:
+        amount_rows.append(("<b>Total Room Charge</b>", f"<b>{_money(room_total, currency)}</b>"))
+        section_ends.append(len(amount_rows))
+    charge_heading = "CHARGE DESCRIPTION" if service_only else "ADDITIONAL CHARGES"
+    amount_rows.append((f"<font color='#2563EB'><b>{charge_heading}</b></font>", ""))
     section_title_rows.add(len(amount_rows))
     if additional_lines:
         for line in additional_lines:
@@ -683,7 +686,10 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
         amount_rows.extend([
             ("<b>Total Charges</b>", f"<b>{_money(total_charges, currency)}</b>"),
             ("Discount", f"-{_money(discount_total, currency)}" if discount_total else "0"),
-            ("Adjustment", _money(adjustment_total, currency) if adjustment_total else "0"),
+            ("Adjustment", (
+                ("+" if adjustment_total > 0 else "-") + _money(abs(adjustment_total), currency)
+                if service_only and adjustment_total else _money(adjustment_total, currency) if adjustment_total else "0"
+            )),
         ])
     else:
         # OTA documents have no Total Charges/discount/adjustment section.

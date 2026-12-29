@@ -121,7 +121,13 @@ router.register("admin/bookings", BookingViewSet, basename="booking")
 router.register("superadmin/add-on-templates", SuperAdminAddOnTemplateViewSet, basename="superadmin-add-on-template")
 router.register("superadmin/add-on-template-requests", SuperAdminAddOnTemplateRequestViewSet, basename="superadmin-add-on-template-request")
 
+from booking.pms_charge_views import PMSStayChargesView, PMSChargeIssueInvoiceView, PMSSettleAllView
+
 urlpatterns = [
+    path("admin/bookings/<uuid:booking_id>/charges/", PMSStayChargesView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/", PMSStayChargesView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/issue-invoice/", PMSChargeIssueInvoiceView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/settle-all/", PMSSettleAllView.as_view()),
     path("admin/bookings/<uuid:booking_id>/notification-deliveries/", BookingNotificationDeliveryView.as_view()),
     path("superadmin/remittance-actors/", SuperAdminRemittanceActorListCreateView.as_view()),
     path("superadmin/remittance-actors/<uuid:actor_id>/", SuperAdminRemittanceActorDeleteView.as_view()),

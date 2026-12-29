@@ -2238,7 +2238,7 @@ def _apply_invoice_rounding(invoice):
 def create_invoice(
     booking, invoice_type, lines, tax_total=Decimal("0"), discount_total=Decimal("0"),
     note="", add_to_booking_total=False, charge_scope=None, charge_snapshot=None,
-    apply_config=False,
+    apply_config=False, allow_signed_adjustments=False,
 ):
     charge_scope = charge_scope or Invoice.ChargeScope.PMS
     normalized_lines = []
@@ -2247,7 +2247,8 @@ def create_invoice(
         quantity = Decimal(str(item.get("quantity", 1)))
         unit_price = Decimal(str(item["unit_price"]))
         line_total = quantity * unit_price
-        if quantity <= 0 or unit_price < 0:
+        signed_adjustment = allow_signed_adjustments and quantity == 1 and item.get("metadata", {}).get("line_type") == "adjustment"
+        if quantity <= 0 or (unit_price < 0 and not signed_adjustment):
             raise ValidationError({"lines": "Quantity must be positive and unit price cannot be negative."})
         subtotal += line_total
         normalized_lines.append((item, quantity, unit_price, line_total))

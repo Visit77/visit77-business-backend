@@ -1,0 +1,292 @@
+{
+  "info": {
+    "name": "Visit77 OTA - Physical Room Selection by Room Type",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "booking_base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "booking_admin_key",
+      "value": ""
+    },
+    {
+      "key": "core_business_id",
+      "value": ""
+    },
+    {
+      "key": "room_type_id",
+      "value": ""
+    },
+    {
+      "key": "physical_room_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - List all physical rooms",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}"
+      },
+      "response": [
+        {
+          "name": "01 - List all physical rooms example",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 4,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "02 - Select occupied room for OTA",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}]\n}"
+        }
+      },
+      "response": [
+        {
+          "name": "02 - Select occupied room for OTA example",
+          "originalRequest": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}]\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 4,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": true,\n      \"ota_enabled\": true,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": false\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "03 - List selected rooms",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=true"
+      },
+      "response": [
+        {
+          "name": "03 - List selected rooms example",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=true"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": true,\n      \"ota_enabled\": true,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": false\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "04 - List unselected rooms",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=false"
+      },
+      "response": [
+        {
+          "name": "04 - List unselected rooms example",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=false"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 3,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "05 - Deselect room",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deselected_room_ids\": [{{physical_room_id}}]\n}"
+        }
+      },
+      "response": [
+        {
+          "name": "05 - Deselect room example",
+          "originalRequest": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deselected_room_ids\": [{{physical_room_id}}]\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 4,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    }
+  ]
+}

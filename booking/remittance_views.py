@@ -666,7 +666,7 @@ class HotelAvailableRevenueView(APIView):
         period_from, period_to = active_payout_period(hotel, local_today)
         record = refresh_current_week_remittance(hotel)
         blocked_by_first_period = False
-        if hotel.remittance_payout_option_for(local_today) == Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY:
+        if hotel.remittance_payout_option_for(local_today) in {Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY, Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY}:
             week_from, _week_to = current_week_period(local_today, hotel=hotel)
             earlier = OTARemittance.objects.filter(
                 hotel=hotel, period_from__gte=week_from, period_to__lt=period_from,
@@ -770,7 +770,7 @@ class SuperAdminHotelPayoutOptionView(APIView):
         valid_options = {value for value, _label in Hotel.RemittancePayoutOption.choices}
         if payout_option not in valid_options:
             raise ValidationError({
-                "payout_option": "Use weekly, twice_weekly, or three_times_weekly."
+                "payout_option": "Use weekly, twice_weekly, three_times_weekly, or five_times_weekly."
             })
         if payout_option == hotel.remittance_payout_option:
             return success({
@@ -1033,6 +1033,7 @@ class SuperAdminRemittanceListView(APIView):
         # the paginated results displayed below.
         count_hotels = hotels
         payout_counts = {
+            "five_times_weekly": count_hotels.filter(remittance_payout_option=Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY).count(),
             "three_times_weekly": count_hotels.filter(
                 remittance_payout_option=Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY,
             ).count(),
@@ -1066,10 +1067,11 @@ class SuperAdminRemittanceListView(APIView):
             Hotel.RemittancePayoutOption.WEEKLY,
             Hotel.RemittancePayoutOption.TWICE_WEEKLY,
             Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY,
+            Hotel.RemittancePayoutOption.FIVE_TIMES_WEEKLY,
         }:
             hotels = hotels.filter(remittance_payout_option=payout_option)
         elif payout_option != "all":
-            raise ValidationError({"payout_option": "Use all, weekly, twice_weekly, or three_times_weekly."})
+            raise ValidationError({"payout_option": "Use all, weekly, twice_weekly, three_times_weekly, or five_times_weekly."})
 
         action_filter = request.query_params.get("action_filter", "all")
         if action_filter == "need_to_pay":
