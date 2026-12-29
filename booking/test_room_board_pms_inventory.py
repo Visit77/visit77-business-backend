@@ -30,7 +30,7 @@ class RoomBoardPMSInventoryTests(TestCase):
 
     def test_same_day_pms_reservation_is_visible_with_different_hotel_mode(self):
         row=self.room_on(self.booking.check_in)
-        self.assertEqual(str(row['booking_id']),str(self.booking.pk))
+        self.assertEqual(str(row['assignment']['booking_id']),str(self.booking.pk))
         self.assertIn(str(self.booking.pk),[str(item['booking_id']) for item in row['next_reservations']])
 
     def test_future_pms_reservation_is_visible_and_released_assignment_is_not(self):
@@ -50,6 +50,8 @@ class RoomBoardPMSInventoryTests(TestCase):
         for key,value in expected.items():
             if key=='current_booking' and value is not None:
                 self.assertIn('invoices',actual[key])
+                for name,field in value.items():self.assertEqual(actual[key][name],field,name)
+            elif key=='room_type':
                 for name,field in value.items():self.assertEqual(actual[key][name],field,name)
             else:self.assertEqual(actual[key],value,key)
         return actual

@@ -25,9 +25,9 @@ class HourlyPMSIsolationTests(TestCase):
         self.assertEqual(response.status_code,200,response.data)
         rows={r['id']:r for r in response.data['data']['rooms']}
         self.assertTrue(rows[self.rooms[0].pk]['is_hourly'])
-        self.assertFalse(rows[self.rooms[0].pk]['pms_actions_allowed'])
+        self.assertNotIn('pms_actions_allowed',rows[self.rooms[0].pk])
         self.assertFalse(rows[self.normal.pk]['is_hourly'])
-        self.assertTrue(rows[self.normal.pk]['pms_actions_allowed'])
+        self.assertNotIn('pms_actions_allowed',rows[self.normal.pk])
 
     def test_pms_search_excludes_hourly_even_without_any_booking(self):
         response = self.client.get('/api/v1/admin/available-rooms/search/',

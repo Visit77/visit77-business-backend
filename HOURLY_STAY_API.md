@@ -921,9 +921,19 @@ legacy PMS bookings with active assignments to hourly-selected rooms. Use the
 hourly endpoints for Hourly PMS operations.
 
 `GET /api/v1/admin/room-board/` retains hourly rooms in the board and floor lists,
-adding `is_hourly: true` and `pms_actions_allowed: false` to each hourly room.
-Ordinary rooms return false/true respectively. The physical-room detail endpoint
-also exposes these flags. Frontend should show an Hourly label and disable PMS
+with `is_hourly: true` on hourly rooms (false on ordinary rooms).
+The physical-room detail endpoint additionally exposes `pms_actions_allowed`,
+false for hourly rooms and true for ordinary rooms. Frontend should show an Hourly label and disable PMS
 actions. Backend enforces the restriction independently. Deselecting a room from
 Hourly restores ordinary PMS access. Existing physical room statuses are not
 rewritten by this change. No migration required.
+
+### Compact ordinary PMS room board
+
+Both `data.rooms[]` and `data.floors[].rooms[]` return only:
+`id`, `core_physical_room_id`, `building_id`, `floor_id`, `room_number`,
+`building`, `is_hourly`, `timeline`, `timeline_text`, `next_reservations`,
+`room_type`, `assignment`, `current_booking`. The room-level `room_type` contains
+only `id`, `core_room_type_id`, `name`. Existing nested assignment/current booking/
+next reservation contents are retained. Use physical-room detail for the full
+room response, including operational statuses, blocks and pricing details.

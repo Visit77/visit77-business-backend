@@ -3357,7 +3357,22 @@ class RoomBoardView(APIView):
             raise NotFound("Hotel is not synced in the booking engine.")
 
         target_date = data.get("date") or timezone.localdate()
-        return success(self.build_board(hotel, target_date, data))
+        payload = self.build_board(hotel, target_date, data)
+        compact_rooms = {room["id"]: self.compact_room(room) for room in payload["rooms"]}
+        payload["rooms"] = list(compact_rooms.values())
+        for floor in payload["floors"]:
+            floor["rooms"] = [compact_rooms[room["id"]] for room in floor["rooms"]]
+        return success(payload)
+
+    @staticmethod
+    def compact_room(room):
+        fields = ("id", "core_physical_room_id", "building_id", "floor_id",
+                  "room_number", "building", "is_hourly", "timeline", "timeline_text",
+                  "next_reservations", "room_type", "assignment", "current_booking")
+        data = {field: room[field] for field in fields}
+        data["room_type"] = {field: room["room_type"][field]
+                             for field in ("id", "core_room_type_id", "name")}
+        return data
 
     def build_board(self, hotel, target_date, data, *, room_id=None):
         """Shared board projection; a detail request evaluates only its scoped room."""

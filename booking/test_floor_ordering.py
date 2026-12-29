@@ -23,6 +23,13 @@ class RoomBoardFloorOrderTests(TestCase):
         client.credentials(HTTP_X_BOOKING_ADMIN_KEY='key', HTTP_X_BOOKING_BUSINESS_ID='77')
         response = client.get('/api/v1/admin/room-board/')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual([room['floor'] for room in response.data['data']['rooms']], ['G', '1', '2', '3', '10'])
+        self.assertEqual([room['room_number'] for room in response.data['data']['rooms']], ['102', '104', '101', '103', '100'])
+        expected_fields = {'id', 'core_physical_room_id', 'building_id', 'floor_id',
+            'room_number', 'building', 'is_hourly', 'timeline', 'timeline_text',
+            'next_reservations', 'room_type', 'assignment', 'current_booking'}
+        rows = response.data['data']['rooms'] + [room for floor in response.data['data']['floors'] for room in floor['rooms']]
+        for room in rows:
+            self.assertEqual(set(room), expected_fields)
+            self.assertEqual(set(room['room_type']), {'id','core_room_type_id','name'})
         response = client.get('/api/v1/admin/room-board/', {'floor': '2'})
-        self.assertEqual([room['floor'] for room in response.data['data']['rooms']], ['2'])
+        self.assertEqual([room['room_number'] for room in response.data['data']['rooms']], ['101'])
