@@ -29,7 +29,7 @@ from booking.money_display import format_money as _money
 
 DOCUMENT_FONT = "NotoSansMyanmar"
 DOCUMENT_FONT_BOLD = "NotoSansMyanmar-Bold"
-PDF_RENDER_VERSION = 11
+PDF_RENDER_VERSION = 12
 MYANMAR_TEXT_RE = re.compile(r"[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]")
 
 
@@ -756,19 +756,23 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
             "<b>Grand Total (Coupon Discount)</b>",
             f"<b>{_money(invoice_total, currency)}</b>",
         ))
+    remaining_balance = Decimal(str(snapshot["remaining_balance"]))
+    paid_total = max(invoice_total - remaining_balance, Decimal("0"))
+    # Labels describe whether any payment has been applied to this document.
+    # Receipt amount_paid is the current payment, while paid_total includes prior payments.
+    has_payment = paid_total > 0 or Decimal(str(snapshot.get("amount_paid") or 0)) > 0
+    balance_label = "Remaining Balance" if has_payment else "Amount Due"
     if document_title == "Invoice":
-        remaining_balance = Decimal(str(snapshot["remaining_balance"]))
-        paid_total = max(invoice_total - remaining_balance, Decimal("0"))
         for row in (
             ("<b>Amount Paid</b>", f"<b>{_money(paid_total, currency)}</b>"),
-            ("<b>Amount Due</b>", f"<b>{_money(remaining_balance, currency)}</b>"),
+            (f"<b>{balance_label}</b>", f"<b>{_money(remaining_balance, currency)}</b>"),
         ):
             centered_label_rows.add(len(amount_rows))
             amount_rows.append(row)
     else:
         for row in (
             ("<b>Amount Paid</b>", f"<b>{_money(snapshot['amount_paid'], currency)}</b>"),
-            ("<b>Amount Due</b>", f"<b>{_money(snapshot['remaining_balance'], currency)}</b>"),
+            (f"<b>{balance_label}</b>", f"<b>{_money(snapshot['remaining_balance'], currency)}</b>"),
         ):
             centered_label_rows.add(len(amount_rows))
             amount_rows.append(row)

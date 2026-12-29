@@ -159,6 +159,25 @@ class BookingCodeTests(TestCase):
         year_mock.return_value = 2027
         self.assertEqual(create(self.hotel, "HRS-3").booking_code, "V77-HRS-27-000001")
 
+    def test_balance_label_for_unpaid_partial_and_fully_paid_documents(self):
+        booking = self.create_booking("BALANCE-LABEL")
+        invoice = Invoice.objects.create(booking=booking, currency="MMK", subtotal=100, total=100)
+        snapshot = build_invoice_snapshot(invoice)
+        for paid, remaining, label in [(0,100,"Amount Due"),(40,60,"Remaining Balance"),(100,0,"Remaining Balance")]:
+            case = deepcopy(snapshot)
+            case["amount_paid"] = str(paid)
+            case["remaining_balance"] = str(remaining)
+            for render in (render_invoice_pdf, render_receipt_pdf):
+                with self.subTest(paid=paid,document=render.__name__):
+                    text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(render(case))).pages)
+                    self.assertIn(label,text)
+                    self.assertNotIn("Amount Due" if paid else "Remaining Balance",text)
+        # A receipt must still say Remaining Balance when earlier payments exist.
+        snapshot["amount_paid"] = "0"
+        snapshot["remaining_balance"] = "60"
+        text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(render_receipt_pdf(snapshot))).pages)
+        self.assertIn("Remaining Balance",text)
+
     def test_code_is_allocated_and_serialized(self):
         booking = self.create_booking("TEST-CODE-1")
 
@@ -506,7 +525,7 @@ class BookingCodeTests(TestCase):
             self.assertNotIn("Booking ID", pdf_text)
             self.assertNotIn("Payment Status", pdf_text)
             self.assertIn("Amount Paid", pdf_text)
-            self.assertIn("Amount Due", pdf_text)
+            self.assertIn("Remaining Balance", pdf_text)
 
         myanmar_snapshot = deepcopy(payment.receipt_snapshot)
         myanmar_snapshot["issuer"]["name"] = "မြန်မာ ဟိုတယ်"
@@ -667,7 +686,7 @@ class BookingCodeTests(TestCase):
             )
             labels = (
                 "Total Room Charge", "ADDITIONAL CHARGES", "Subtotal",
-                "Grand Total", "Amount Paid", "Amount Due",
+                "Grand Total", "Amount Paid", "Remaining Balance",
             )
             positions = [text.index(label) for label in labels]
             self.assertEqual(positions, sorted(positions))

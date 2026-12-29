@@ -3357,13 +3357,21 @@ class RoomBoardView(APIView):
             raise NotFound("Hotel is not synced in the booking engine.")
 
         target_date = data.get("date") or timezone.localdate()
-        rooms = PhysicalRoom.objects.filter(hotel=hotel, is_active=True).select_related("room_type", "hourly_config").prefetch_related(
+        return success(self.build_board(hotel, target_date, data))
+
+    def build_board(self, hotel, target_date, data, *, room_id=None):
+        """Shared board projection; a detail request evaluates only its scoped room."""
+        rooms = PhysicalRoom.objects.filter(hotel=hotel).select_related("room_type", "hourly_config").prefetch_related(
             Prefetch(
                 "room_type__rate_plans",
                 queryset=RatePlan.objects.filter(is_active=True).order_by("-is_default", "guest_market", "id"),
                 to_attr="room_board_rate_plans",
             )
         )
+        if room_id is None:
+            rooms = rooms.filter(is_active=True)
+        else:
+            rooms = rooms.filter(pk=room_id)
         if data.get("building_id"):
             rooms = rooms.filter(core_building_id=data["building_id"])
         elif data.get("building"):
@@ -3653,7 +3661,7 @@ class RoomBoardView(APIView):
                     "preference_snapshot": booking_room.preference_snapshot,
                 })
 
-        return success({
+        return {
             "date": target_date,
             "hotel": PublicHotelSerializer(hotel).data,
             "summary": {
@@ -3666,7 +3674,7 @@ class RoomBoardView(APIView):
             "floors": list(floors.values()),
             "rooms": room_rows,
             "unassigned": unassigned,
-        })
+        }
 
     def serialize_physical_room_details(self, room):
         from booking.pms_room_access import is_hourly_room
@@ -4904,109 +4912,23 @@ class PhysicalRoomViewSet(AdminModelViewSet):
         room = self.get_object()
         query = RoomBoardQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
+        requested_business_id = query.validated_data.get("core_business_id")
+        if requested_business_id and requested_business_id != room.hotel.core_business_id:
+            raise ValidationError("core_business_id does not match this room's business.")
         target_date = query.validated_data.get("date") or timezone.localdate()
-        assignment = RoomAssignment.objects.filter(
-            physical_room=room,
-            released_at__isnull=True,
-            booking_room__booking__status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN],
-            booking_room__booking__check_in__lte=target_date,
-            booking_room__booking__check_out__gt=target_date,
-        ).select_related(
-            "booking_room__room_type",
-            "booking_room__rate_plan",
-            "booking_room__meal_plan_link",
-            "booking_room__meal_plan_link__meal_plan",
-            "booking_room__booking",
-        ).prefetch_related(
-            "booking_room__nights",
-            "booking_room__booking__payments",
-            "booking_room__booking__guests__identity_documents",
-        ).order_by("assigned_at", "id").first()
-        checked_in_assignment = RoomAssignment.objects.filter(
-            physical_room=room,
-            released_at__isnull=True,
-            booking_room__booking__status=Booking.Status.CHECKED_IN,
-        ).select_related(
-            "booking_room__room_type", "booking_room__rate_plan",
-            "booking_room__meal_plan_link", "booking_room__meal_plan_link__meal_plan",
-            "booking_room__booking",
-        ).prefetch_related(
-            "booking_room__nights", "booking_room__booking__payments",
-            "booking_room__booking__guests__identity_documents",
-        ).order_by("assigned_at", "id").first()
-        if checked_in_assignment:
-            assignment = checked_in_assignment
-
-        next_assignments = list(RoomAssignment.objects.filter(
-            physical_room=room,
-            released_at__isnull=True,
-            booking_room__booking__status=Booking.Status.CONFIRMED,
-            booking_room__booking__check_in__gte=target_date,
-        ).select_related(
-            "booking_room__room_type", "booking_room__rate_plan", "booking_room__booking",
-        ).prefetch_related(
-            "booking_room__nights",
-            "booking_room__booking__rooms",
-            "booking_room__booking__guests",
-            "booking_room__booking__payments",
-            "booking_room__booking__invoices",
-        ).order_by(
-            "booking_room__booking__check_in", "assigned_at", "id",
-        ))
-
-        active_block = PhysicalRoomBlock.objects.filter(
-            physical_room=room,
-            is_active=True,
-            start_date__lte=target_date,
-            end_date__gte=target_date,
-        ).order_by("start_date", "id").first()
-        upcoming_blocks = list(PhysicalRoomBlock.objects.filter(
-            physical_room=room,
-            is_active=True,
-            start_date__gt=target_date,
-        ).order_by("start_date", "end_date", "id"))
-
-        if room.status == PhysicalRoom.Status.OUT_OF_SERVICE:
-            display_status = "out_of_service"
-        elif assignment and assignment.booking_room.booking.status == Booking.Status.CHECKED_IN:
-            display_status = "occupied"
-        elif active_block:
-            display_status = "blocked"
-        elif room.status == PhysicalRoom.Status.CLEANING:
-            display_status = "cleaning"
-        elif assignment:
-            display_status = "reserved"
-        elif room.status == PhysicalRoom.Status.OCCUPIED:
-            display_status = "occupied"
-        else:
-            display_status = "available"
-
         board = RoomBoardView()
-        current_booking = board.serialize_room_board_current_booking(assignment) if assignment else None
+        row = board.build_board(room.hotel, target_date, {}, room_id=room.pk)["rooms"][0]
+        current_booking = row["current_booking"]
         if current_booking is not None:
-            invoices = assignment.booking_room.booking.invoices.select_related(
+            invoices = Invoice.objects.filter(booking_id=row["booking_id"]).select_related(
                 "booking__hotel",
             ).prefetch_related("lines", "receipts")
             current_booking["invoices"] = InvoiceSerializer(
                 invoices, many=True, context={"request": request},
             ).data
         data = PhysicalRoomSerializer(room, context={"request": request}).data
-        data.update({
-            "date": target_date,
-            **board.serialize_physical_room_details(room),
-            "display_status": display_status,
-            "status_note": room.note,
-            "oos_note": room.note if room.status == PhysicalRoom.Status.OUT_OF_SERVICE else None,
-            "block": PhysicalRoomBlockSerializer(active_block).data if active_block else None,
-            **board.serialize_room_block_state(
-                target_date=target_date,
-                current_block=active_block,
-                upcoming_blocks=upcoming_blocks,
-            ),
-            "room_type": board.serialize_room_board_room_type(room.room_type),
-            "next_reservations": board.serialize_next_reservations(next_assignments),
-            "current_booking": current_booking,
-        })
+        data.update(row)
+        data["date"] = target_date
         return success(data)
 
 
