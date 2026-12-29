@@ -20,14 +20,21 @@ class HourlyPMSIsolationTests(TestCase):
             {'status':'cleaning'},format='json',**self.headers)
         self.assertEqual(response.status_code,200,response.data)
 
-    def test_room_board_identifies_hourly_without_hiding_it(self):
+    def test_room_board_excludes_hourly_from_rows_floors_and_counts(self):
         response = self.client.get('/api/v1/admin/room-board/',{'date':str(self.day)},**self.headers)
         self.assertEqual(response.status_code,200,response.data)
-        rows={r['id']:r for r in response.data['data']['rooms']}
-        self.assertTrue(rows[self.rooms[0].pk]['is_hourly'])
-        self.assertNotIn('pms_actions_allowed',rows[self.rooms[0].pk])
-        self.assertFalse(rows[self.normal.pk]['is_hourly'])
-        self.assertNotIn('pms_actions_allowed',rows[self.normal.pk])
+        data=response.data['data']
+        self.assertEqual([r['id'] for r in data['rooms']],[self.normal.pk])
+        self.assertEqual(data['summary']['total_rooms'],1)
+        self.assertEqual(data['summary']['available'],1)
+        self.assertEqual(sum(f['total_rooms'] for f in data['floors']),1)
+        self.assertEqual([r['id'] for f in data['floors'] for r in f['rooms']],[self.normal.pk])
+        detail=self.client.get(f'/api/v1/admin/physical-rooms/{self.rooms[0].pk}/',**self.headers)
+        self.assertEqual(detail.status_code,200,detail.data)
+        self.assertTrue(detail.data['data']['is_hourly'])
+        HourlyRoom.objects.filter(physical_room=self.rooms[0]).update(is_active=False)
+        response=self.client.get('/api/v1/admin/room-board/',**self.headers)
+        self.assertEqual({r['id'] for r in response.data['data']['rooms']},{self.normal.pk,self.rooms[0].pk})
 
     def test_pms_search_excludes_hourly_even_without_any_booking(self):
         response = self.client.get('/api/v1/admin/available-rooms/search/',

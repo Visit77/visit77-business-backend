@@ -3384,7 +3384,7 @@ class RoomBoardView(APIView):
             )
         )
         if room_id is None:
-            rooms = rooms.filter(is_active=True)
+            rooms = rooms.filter(is_active=True).exclude(hourly_config__is_active=True)
         else:
             rooms = rooms.filter(pk=room_id)
         if data.get("building_id"):

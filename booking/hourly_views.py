@@ -225,6 +225,11 @@ class RoomsView(AdminHourlyView):
             'room_type_name': r.room_type.name, 'floor': r.floor, 'building': r.building, 'status': r.status,
             'hourly_enabled': r.pk in enabled_ids, 'is_selected': r.pk in enabled_ids,
             'is_closed': r.pk in closed} for r in rooms]
+        if request.resolver_match.url_name == 'hourly-room-selection':
+            from booking.hourly_room_eligibility import selection_eligibility
+            eligibility = selection_eligibility(rooms, hotel)
+            for row in rows:
+                row.update(eligibility[row['id']])
         if 'is_selected' in request.query_params:
             selected = serializers.BooleanField().run_validation(request.query_params['is_selected'])
             rows = [row for row in rows if row['is_selected'] == selected]
@@ -258,6 +263,8 @@ class RoomsView(AdminHourlyView):
             room_type__hourly_package_link__package__hotel=hotel))
         if len(rooms) != len(set(ids)) or len(set(ids)) != len(ids):
             raise ValidationError('Select unique physical rooms whose room types belong to hourly packages.')
+        from booking.hourly_room_eligibility import validate_new_selections
+        validate_new_selections(rooms, hotel)
         for room in rooms:
             HourlyRoom.objects.update_or_create(physical_room=room, defaults={'is_active': True})
         return success({'physical_room_ids': ids}, status=201)
@@ -285,6 +292,8 @@ class RoomsView(AdminHourlyView):
             room_type__hourly_package_link__package__hotel=hotel).count()
         if eligible_count != len(selected):
             raise ValidationError('Select active physical rooms whose room types belong to hourly packages.')
+        from booking.hourly_room_eligibility import validate_new_selections
+        validate_new_selections([room for room in rooms if room.pk in selected], hotel)
         conflicts = live_stays().filter(reservations__physical_room_id__in=deselected).filter(
             Q(blocked_until__gt=timezone.now()) | Q(booking__status='checked_in'))
         if conflicts.exists():

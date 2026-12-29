@@ -920,8 +920,8 @@ unblock return HTTP 400. PMS booking mutations also reject hourly bookings and
 legacy PMS bookings with active assignments to hourly-selected rooms. Use the
 hourly endpoints for Hourly PMS operations.
 
-`GET /api/v1/admin/room-board/` retains hourly rooms in the board and floor lists,
-with `is_hourly: true` on hourly rooms (false on ordinary rooms).
+`GET /api/v1/admin/room-board/` excludes actively hourly-selected rooms from
+room rows, floor rows and summary counts. Deselecting Hourly restores board visibility.
 The physical-room detail endpoint additionally exposes `pms_actions_allowed`,
 false for hourly rooms and true for ordinary rooms. Frontend should show an Hourly label and disable PMS
 actions. Backend enforces the restriction independently. Deselecting a room from
@@ -937,3 +937,34 @@ Both `data.rooms[]` and `data.floors[].rooms[]` return only:
 only `id`, `core_room_type_id`, `name`. Existing nested assignment/current booking/
 next reservation contents are retained. Use physical-room detail for the full
 room response, including operational statuses, blocks and pricing details.
+
+### Eligibility to enroll rooms into Hourly PMS
+
+`GET /api/v1/admin/hourly/room-selection/?room_type_id=2292&is_selected=false`
+retains the physical-room rows and adds:
+
+```json
+{
+  "id": 81,
+  "status": "vacant",
+  "is_selected": false,
+  "can_add_to_hourly": false,
+  "selection_block_reason": "active_reservation"
+}
+```
+
+An eligible vacant room returns `can_add_to_hourly: true` and
+`selection_block_reason: null`. Disable selection when false. Reasons are
+`already_selected`, `inactive_room`, `room_type_not_selected`, `occupied`,
+`cleaning`, `out_of_service`, `active_reservation`, `active_room_block`.
+Active assigned PMS/overnight reservations include future confirmed bookings,
+active payment holds and overdue checked-in stays. Released assignments,
+cancelled/checked-out bookings and expired payment holds do not block enrollment.
+Current or future active physical room blocks also prevent enrollment.
+
+POST rooms and POST/PUT room-selection revalidate new selections inside the
+existing transaction while physical rooms are locked. A conflicting room returns
+HTTP 400 with `selected_room_ids` errors keyed by physical-room ID; a mixed batch
+saves no changes. Re-selecting a room already enrolled in Hourly is idempotent.
+GET does not hide ineligible rooms: callers can display them disabled with the
+reason. Existing `is_selected` filtering is retained.
