@@ -5892,6 +5892,59 @@
           ]
         }
       ]
+    },
+    {
+      "name": "PMS - Read-only Hourly Room tab",
+      "item": [
+        {
+          "name": "List hourly rooms for display only",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/room-board/hourly-rooms/",
+            "description": "Read-only Hourly Room tab in ordinary PMS. Includes all active hourly-selected physical rooms regardless of occupied/closed status. Use data.total_rooms and data.rooms. POST/PUT/PATCH/DELETE are not supported."
+          },
+          "response": [
+            {
+              "name": "Two selected hourly rooms",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/room-board/hourly-rooms/",
+                "description": "Read-only Hourly Room tab in ordinary PMS. Includes all active hourly-selected physical rooms regardless of occupied/closed status. Use data.total_rooms and data.rooms. POST/PUT/PATCH/DELETE are not supported."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 6,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"title\": \"Hourly Room\",\n    \"hotel_id\": 1,\n    \"core_business_id\": 77,\n    \"is_read_only\": true,\n    \"total_rooms\": 2,\n    \"rooms\": [\n      {\n        \"id\": 1,\n        \"core_physical_room_id\": null,\n        \"room_number\": \"101\",\n        \"building_id\": null,\n        \"building\": \"\",\n        \"floor_id\": null,\n        \"floor\": \"\",\n        \"room_type\": {\n          \"id\": 1,\n          \"core_room_type_id\": 7,\n          \"name\": \"Double\"\n        },\n        \"is_hourly\": true,\n        \"is_read_only\": true,\n        \"pms_actions_allowed\": false\n      },\n      {\n        \"id\": 2,\n        \"core_physical_room_id\": null,\n        \"room_number\": \"102\",\n        \"building_id\": null,\n        \"building\": \"\",\n        \"floor_id\": null,\n        \"floor\": \"\",\n        \"room_type\": {\n          \"id\": 1,\n          \"core_room_type_id\": 7,\n          \"name\": \"Double\"\n        },\n        \"is_hourly\": true,\n        \"is_read_only\": true,\n        \"pms_actions_allowed\": false\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

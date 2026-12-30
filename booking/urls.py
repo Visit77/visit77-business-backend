@@ -123,7 +123,10 @@ router.register("superadmin/add-on-template-requests", SuperAdminAddOnTemplateRe
 
 from booking.pms_charge_views import PMSStayChargesView, PMSChargeIssueInvoiceView, PMSSettleAllView
 
+from booking.pms_hourly_rooms import PMSHourlyRoomsView
+
 urlpatterns = [
+    path("admin/room-board/hourly-rooms/", PMSHourlyRoomsView.as_view(), name="pms-hourly-rooms"),
     path("admin/bookings/<uuid:booking_id>/charges/", PMSStayChargesView.as_view()),
     path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/", PMSStayChargesView.as_view()),
     path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/issue-invoice/", PMSChargeIssueInvoiceView.as_view()),

@@ -968,3 +968,27 @@ HTTP 400 with `selected_room_ids` errors keyed by physical-room ID; a mixed batc
 saves no changes. Re-selecting a room already enrolled in Hourly is idempotent.
 GET does not hide ineligible rooms: callers can display them disabled with the
 reason. Existing `is_selected` filtering is retained.
+
+### Ordinary PMS: read-only Hourly Room tab
+
+```http
+GET /api/v1/admin/room-board/hourly-rooms/
+X-Booking-Admin-Key: {{booking_admin_key}}
+X-Booking-Business-ID: {{core_business_id}}
+```
+
+The response `data` contains `title: "Hourly Room"`, `hotel_id`,
+`core_business_id`, `is_read_only: true`, `total_rooms`, and `rooms[]`.
+Each room includes `id`, `core_physical_room_id`, `room_number`, building/floor
+IDs and names, a compact `room_type` (id/Core ID/name), `is_hourly: true`,
+`is_read_only: true`, and `pms_actions_allowed: false`.
+
+This tab lists active physical rooms actively enrolled in Hourly, regardless of
+current occupancy or online-sale closure, scoped to the business header.
+Inactive/deselected rooms are excluded; an empty pool returns total 0 and [].
+The ordinary PMS room board/building lists continue to exclude these rooms.
+Display room-number tiles only and disable navigation/actions in this tab.
+This endpoint supports GET/HEAD/OPTIONS only; mutation methods return 405.
+Existing PMS mutation guards still apply to attempts through other PMS endpoints.
+No schema migration or new Beat job is needed. A saved request/response example
+is in the Postman collection folder `PMS - Read-only Hourly Room tab`.
