@@ -3406,7 +3406,8 @@ class RoomBoardView(APIView):
     def compact_room(room):
         fields = ("id", "core_physical_room_id", "building_id", "floor_id",
                   "room_number", "building", "is_hourly", "timeline", "timeline_text",
-                  "next_reservations", "room_type", "assignment", "current_booking")
+                  "next_reservations", "room_type", "assignment", "current_booking",
+                  "operational_status", "display_status")
         data = {field: room[field] for field in fields}
         data["room_type"] = {field: room["room_type"][field]
                              for field in ("id", "core_room_type_id", "name")}

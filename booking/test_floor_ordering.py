@@ -26,7 +26,8 @@ class RoomBoardFloorOrderTests(TestCase):
         self.assertEqual([room['room_number'] for room in response.data['data']['rooms']], ['102', '104', '101', '103', '100'])
         expected_fields = {'id', 'core_physical_room_id', 'building_id', 'floor_id',
             'room_number', 'building', 'is_hourly', 'timeline', 'timeline_text',
-            'next_reservations', 'room_type', 'assignment', 'current_booking'}
+            'next_reservations', 'room_type', 'assignment', 'current_booking',
+            'operational_status', 'display_status'}
         rows = response.data['data']['rooms'] + [room for floor in response.data['data']['floors'] for room in floor['rooms']]
         for room in rows:
             self.assertEqual(set(room), expected_fields)

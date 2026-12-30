@@ -933,7 +933,7 @@ rewritten by this change. No migration required.
 Both `data.rooms[]` and `data.floors[].rooms[]` return only:
 `id`, `core_physical_room_id`, `building_id`, `floor_id`, `room_number`,
 `building`, `is_hourly`, `timeline`, `timeline_text`, `next_reservations`,
-`room_type`, `assignment`, `current_booking`. The room-level `room_type` contains
+`room_type`, `assignment`, `current_booking`, `operational_status`, `display_status`. The room-level `room_type` contains
 only `id`, `core_room_type_id`, `name`. Existing nested assignment/current booking/
 next reservation contents are retained. Use physical-room detail for the full
 room response, including operational statuses, blocks and pricing details.
