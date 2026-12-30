@@ -2632,12 +2632,26 @@ class OTARoomSelectionView(APIView):
         if 'is_selected' in request.query_params:
             selected = serializers.BooleanField().run_validation(request.query_params['is_selected'])
             rooms = rooms.filter(ota_enabled=selected)
-        return [{'id':room.pk,'core_physical_room_id':room.core_physical_room_id,
+        rows = [{'id':room.pk,'core_physical_room_id':room.core_physical_room_id,
             'room_type_id':room.room_type_id,'room_type_name':room_type.name,
             'room_number':room.room_number,'building_id':room.core_building_id,'building':room.building,
             'floor_id':room.core_floor_id,'floor':room.floor,'status':room.status,
             'is_selected':room.ota_enabled,'ota_enabled':room.ota_enabled,'ota_sale_open':room.ota_sale_open,
             'can_add_to_ota':not room.ota_enabled} for room in rooms]
+
+        from booking.ota_room_closures import closure_statuses
+        states = closure_statuses(rooms, hotel)
+        for row in rows:
+            row.update(states[row['id']])
+        close = serializers.BooleanField().run_validation(request.query_params.get('close',False))
+        reopen = serializers.BooleanField().run_validation(request.query_params.get('reopen',False))
+        if close and reopen:
+            raise ValidationError('Use close=true or reopen=true, not both.')
+        if close:
+            rows = [row for row in rows if row['is_selected'] and not row['has_close_condition']]
+        if reopen:
+            rows = [row for row in rows if row['is_selected'] and row['has_close_condition']]
+        return rows
 
     def get(self, request):
         query = OTARoomTimelineQuerySerializer(data=request.query_params)
@@ -2827,7 +2841,10 @@ class OTARoomSelectionView(APIView):
         previous_states = {room.id: room.ota_enabled for room in rooms}
         newly_selected_ids = [room.id for room in rooms if room.id in selected_set and not room.ota_enabled]
         PhysicalRoom.objects.filter(id__in=selected_set).update(ota_enabled=True)
-        PhysicalRoom.objects.filter(id__in=newly_selected_ids).update(ota_sale_open=True)
+        from booking.models import OTAPhysicalRoomClosure
+        pending_closures = OTAPhysicalRoomClosure.objects.filter(is_active=True).filter(
+            Q(end_at__isnull=True) | Q(end_at__gt=timezone.now())).values_list('physical_room_id',flat=True)
+        PhysicalRoom.objects.filter(id__in=newly_selected_ids).exclude(pk__in=pending_closures).update(ota_sale_open=True)
         PhysicalRoom.objects.filter(id__in=deselected_set).update(ota_enabled=False)
         actor_id = _core_user_id(request)
         PhysicalRoomActionHistory.objects.bulk_create([
@@ -3270,6 +3287,8 @@ class OTARoomSaleStatusView(APIView):
     @transaction.atomic
     def post(self, request, physical_room_id):
         hotel = OTARoomSelectionView._hotel(request)
+        if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
+            Hotel.objects.select_for_update().get(pk=hotel.pk)
         serializer = OTARoomSaleStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         room = PhysicalRoom.objects.select_for_update().select_related("room_type").filter(
@@ -3284,6 +3303,18 @@ class OTARoomSaleStatusView(APIView):
 
         action = serializer.validated_data["action"]
         should_open = action == "open"
+        conditions = None
+        if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
+            from booking.models import OTAPhysicalRoomClosure
+            now = timezone.now()
+            conditions = OTAPhysicalRoomClosure.objects.filter(physical_room=room,is_active=True)
+            conditions.filter(end_at__lte=now).update(is_active=False)
+            if should_open:
+                cancelled = conditions.update(is_active=False)
+                if cancelled:
+                    ensure_daily_inventory_for_room_type(room.room_type)
+            elif conditions.filter(end_at__isnull=False).exists():
+                raise ValidationError('A room can have only one close condition. Reopen it first.')
         if room.ota_sale_open == should_open:
             return success(OTARoomSelectionView._payload(
                 hotel, request=request,
@@ -3356,6 +3387,8 @@ class OTARoomSaleStatusView(APIView):
         previous = room.ota_sale_open
         room.ota_sale_open = should_open
         room.save(update_fields=["ota_sale_open"])
+        if conditions is not None and not should_open and not conditions.exists():
+            OTAPhysicalRoomClosure.objects.create(physical_room=room,start_at=now,note=serializer.validated_data.get('note',''))
         _record_room_history(
             room,
             (

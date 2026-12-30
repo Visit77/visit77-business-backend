@@ -17,7 +17,7 @@ class PMSStayCharge(models.Model):
     tax_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     note = models.TextField(blank=True)
-    invoice = models.OneToOneField('booking.Invoice', on_delete=models.PROTECT, null=True, blank=True, related_name='stay_charge')
+    invoice = models.ForeignKey('booking.Invoice', on_delete=models.PROTECT, null=True, blank=True, related_name='stay_charges')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

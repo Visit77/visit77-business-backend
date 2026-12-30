@@ -27,6 +27,7 @@ class StayChargeInput(serializers.Serializer):
     taxes = ChargeTaxInput(many=True, required=False, default=list, max_length=100)
     discount = ManualInvoiceDiscountSerializer(required=False, allow_null=True, default=None)
     adjustment = ManualInvoiceAdjustmentSerializer(required=False, allow_null=True, default=None)
+    issue_invoice = serializers.BooleanField(required=False, default=False)
     note = serializers.CharField(required=False, allow_blank=True, default='')
 
     def to_internal_value(self, data):
@@ -109,34 +110,57 @@ def charge_data(charge):
 
 
 def issue_invoice(charge):
-    if charge.invoice_id:
-        if charge.invoice.status == Invoice.Status.VOID:
-            raise ValidationError({'charge_id':'This charge invoice was voided; create a new charge if required.'})
-        return charge.invoice
-    if charge.status != 'unbilled':
-        raise ValidationError({'charge_id':'Only an unbilled charge can be invoiced.'})
-    require_in_house(charge.booking)
+    return issue_combined_invoice([charge])
+
+
+def issue_combined_invoice(charges):
+    charges = list(charges)
+    if not charges:
+        raise ValidationError({'charge_ids': 'Select at least one charge.'})
+    booking = charges[0].booking
+    require_in_house(booking)
+    if any(c.booking_id != booking.pk for c in charges):
+        raise ValidationError({'charge_ids': 'Charges must belong to the same booking.'})
+    existing = {c.invoice_id for c in charges if c.invoice_id}
+    if existing:
+        if len(existing) != 1 or any(c.invoice_id is None for c in charges):
+            raise ValidationError({'charge_ids': 'Already issued invoices cannot be merged. Select only unbilled charges.'})
+        invoice = charges[0].invoice
+        if invoice.status == Invoice.Status.VOID:
+            raise ValidationError({'charge_ids': 'This charge invoice was voided.'})
+        return invoice
+    if any(c.status != 'unbilled' for c in charges):
+        raise ValidationError({'charge_ids': 'Only unbilled charges can be invoiced.'})
     from booking.services import create_invoice
-    charge.booking.refresh_from_db()
-    lines = [dict(x,metadata={'line_type':'manual_charge','stay_charge_id':str(charge.pk)}) for x in charge.lines]
-    if charge.adjustment:
-        lines.append({'description':(charge.adjustment_rule or {}).get('description') or 'Adjustment','quantity':1,'unit_price':charge.adjustment,
-            'metadata':{'line_type':'adjustment','stay_charge_id':str(charge.pk)}})
-    taxes = [{'title':x['name'],'amount':x['amount'],'mode':'fixed','value':x['amount']} for x in charge.taxes]
-    invoice = create_invoice(charge.booking,Invoice.Type.EXTRA_SERVICE,lines,tax_total=charge.tax_total,
-        discount_total=charge.discount_total,note=charge.note,add_to_booking_total=True,
-        charge_scope=Invoice.ChargeScope.PMS,charge_snapshot={'taxes':taxes,'service_charges':[],
-            'manual_adjustments':{'input':{'discount':charge.discount_rule,'adjustment':charge.adjustment_rule},
-                'calculation_base':str(charge.subtotal),'discount_amount':str(charge.discount_total),
-                'adjustment_amount':str(charge.adjustment)}},allow_signed_adjustments=True)
-    if invoice.total != charge.total:
-        raise ValidationError({'total':'Charge and invoice totals differ. Review the saved charge.'})
+    booking.refresh_from_db()
+    lines, taxes, snapshots = [], [], []
+    for charge in charges:
+        lines.extend(dict(x, metadata={'line_type': 'manual_charge', 'stay_charge_id': str(charge.pk),
+            'charge_number': charge.number}) for x in charge.lines)
+        if charge.adjustment:
+            lines.append({'description': (charge.adjustment_rule or {}).get('description') or 'Adjustment',
+                'quantity': 1, 'unit_price': charge.adjustment,
+                'metadata': {'line_type': 'adjustment', 'stay_charge_id': str(charge.pk)}})
+        taxes.extend({'title': x['name'], 'amount': x['amount'], 'mode': 'fixed', 'value': x['amount']} for x in charge.taxes)
+        snapshots.append({'charge_id': str(charge.pk), 'number': charge.number,
+            'input': {'discount': charge.discount_rule, 'adjustment': charge.adjustment_rule},
+            'calculation_base': str(charge.subtotal), 'discount_amount': str(charge.discount_total),
+            'adjustment_amount': str(charge.adjustment)})
+    snapshot = {'taxes': taxes, 'service_charges': [], 'stay_charges': snapshots,
+        'manual_adjustments': snapshots[0] if len(charges) == 1 else {'charges': snapshots}}
+    invoice = create_invoice(booking, Invoice.Type.EXTRA_SERVICE, lines,
+        tax_total=sum(c.tax_total for c in charges), discount_total=sum(c.discount_total for c in charges),
+        note='\n'.join(c.note for c in charges if c.note), add_to_booking_total=True,
+        charge_scope=Invoice.ChargeScope.PMS, charge_snapshot=snapshot, allow_signed_adjustments=True)
+    if invoice.total != sum(c.total for c in charges):
+        raise ValidationError({'total': 'Charge and invoice totals differ. Review the saved charges.'})
     if invoice.total == 0:
         invoice.status = Invoice.Status.PAID
-        invoice.save(update_fields=['status','updated_at'])
-    charge.invoice = invoice
-    charge.status = 'invoiced'
-    charge.save(update_fields=['invoice','status','updated_at'])
+        invoice.save(update_fields=['status', 'updated_at'])
+    for charge in charges:
+        charge.invoice = invoice
+        charge.status = 'invoiced'
+        charge.save(update_fields=['invoice', 'status', 'updated_at'])
     return invoice
 
 
@@ -151,7 +175,7 @@ def payment_section(booking, request=None):
     from booking.serializers import InvoiceSerializer, PaymentSerializer
     items=[]
     invoice_balance=Decimal(0)
-    invoices=booking.invoices.exclude(status=Invoice.Status.VOID).select_related('booking__hotel').prefetch_related('receipts','lines').order_by('issued_at','id')
+    invoices=booking.invoices.exclude(status=Invoice.Status.VOID).select_related('booking__hotel').prefetch_related('receipts','lines','stay_charges').order_by('issued_at','id')
     for invoice in invoices:
         paid, balance=invoice.paid_amount,invoice.balance
         invoice_balance+=balance
@@ -163,9 +187,18 @@ def payment_section(booking, request=None):
         latest=receipt_rows[-1] if receipt_rows else None
         complete=balance==0
         is_receipt=complete and latest is not None
+        charges = list(invoice.stay_charges.all())
+        charge = charges[0] if len(charges) == 1 else None
+        selectable = balance > 0 and booking.status == 'checked_in'
         items.append({'type':'receipt' if is_receipt else 'invoice',
             'id':str(invoice.pk),'title':latest['receipt_number'] if is_receipt else invoice.invoice_number,
             'status':'paid' if complete else 'partially_paid' if paid>0 else 'unpaid',
+            'charge_ids': [str(c.pk) for c in charges],
+            'charge_titles': [f'Charge ({c.number})' for c in charges],
+            'charge_id': str(charge.pk) if charge else None,
+            'charge_title': f'Charge ({charge.number})' if charge else None,
+            'is_selectable': selectable, 'selection_type': 'invoice' if selectable else None,
+            'selection_id': str(invoice.pk) if selectable else None,
             'invoice_id':str(invoice.pk),'receipt_id':latest['id'] if is_receipt else None,
             'receipt_amount_paid':latest['amount_paid'] if is_receipt else None,
             'amount':invoice.total,'amount_paid':paid,'balance':balance,
@@ -176,11 +209,17 @@ def payment_section(booking, request=None):
     unbilled=list(booking.stay_charges.filter(status='unbilled').order_by('number'))
     unbilled_total=sum((charge.total for charge in unbilled),Decimal(0))
     for charge in unbilled:
-        items.append({'type':'charge','id':str(charge.pk),'title':f'Charge ({charge.number})','status':'unbilled',
+        items.append({'is_selectable': booking.status == 'checked_in',
+            'selection_type': 'charge' if booking.status == 'checked_in' else None,
+            'selection_id': str(charge.pk) if booking.status == 'checked_in' else None,
+            'type':'charge','id':str(charge.pk),'title':f'Charge ({charge.number})','status':'unbilled',
             'charge_id':str(charge.pk),'invoice_id':None,'receipt_id':None,
             'amount':charge.total,'amount_paid':Decimal(0),'balance':charge.total,'balance_label':'Amount Due',
             'can_make_payment':booking.status=='checked_in','pdf_url':None,'receipts':[]})
     total=invoice_balance+unbilled_total
-    return {'currency':booking.currency,'unbilled_total':unbilled_total,'invoice_balance_total':invoice_balance,
+    return {'selectable_count': sum(item['is_selectable'] for item in items),
+        'selectable_balance': sum((item['balance'] for item in items if item['is_selectable']), Decimal(0)),
+        'can_settle_selected': any(item['is_selectable'] for item in items),
+        'currency':booking.currency,'unbilled_total':unbilled_total,'invoice_balance_total':invoice_balance,
         'outstanding_balance':total,'can_check_out':booking.status=='checked_in' and not unbilled and invoice_balance==0,
         'can_make_payment_for_all':booking.status=='checked_in' and (total>0 or bool(unbilled)),'items':items}

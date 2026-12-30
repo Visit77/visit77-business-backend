@@ -32,8 +32,10 @@ def selection_eligibility(rooms, hotel):
     for room in rooms:
         reason = None
         if room.pk in selected:
-            reason = 'already_selected'
-        elif not room.is_active:
+            # Existing selections stay enabled in the combined select/deselect UI.
+            result[room.pk] = {'can_add_to_hourly': True, 'selection_block_reason': None}
+            continue
+        if not room.is_active:
             reason = 'inactive_room'
         elif room.room_type_id not in linked_types:
             reason = 'room_type_not_selected'
@@ -50,6 +52,6 @@ def selection_eligibility(rooms, hotel):
 def validate_new_selections(rooms, hotel):
     eligibility = selection_eligibility(rooms,hotel)
     errors = {str(pk): value['selection_block_reason'] for pk,value in eligibility.items()
-              if not value['can_add_to_hourly'] and value['selection_block_reason'] != 'already_selected'}
+              if not value['can_add_to_hourly']}
     if errors:
         raise ValidationError({'selected_room_ids': errors})

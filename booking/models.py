@@ -1701,3 +1701,4 @@ from booking.hourly_models import (HourlyPackage, HourlyPackageRoomType, HourlyR
 from booking.hourly_models import HourlyNotification
 from booking.notification_models import BookingNotificationDelivery
 from booking.pms_charge_models import PMSStayCharge, PMSPaymentOperation
+from booking.ota_room_closure_models import OTAPhysicalRoomClosure

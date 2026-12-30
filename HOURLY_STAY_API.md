@@ -955,8 +955,13 @@ retains the physical-room rows and adds:
 
 An eligible vacant room returns `can_add_to_hourly: true` and
 `selection_block_reason: null`. Disable selection when false. Reasons are
-`already_selected`, `inactive_room`, `room_type_not_selected`, `occupied`,
+`inactive_room`, `room_type_not_selected`, `occupied`,
 `cleaning`, `out_of_service`, `active_reservation`, `active_room_block`.
+Already selected rooms return `is_selected: true`, `can_add_to_hourly: true`
+and `selection_block_reason: null`, including occupied selected rooms. This flag
+keeps existing checkboxes enabled; removal still enforces active Hourly booking
+and cleaning-buffer safeguards. Omit `is_selected` to return both selected and
+unselected rooms. Only unselected rooms undergo enrollment eligibility checks.
 Active assigned PMS/overnight reservations include future confirmed bookings,
 active payment holds and overdue checked-in stays. Released assignments,
 cancelled/checked-out bookings and expired payment holds do not block enrollment.

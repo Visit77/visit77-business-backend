@@ -121,11 +121,21 @@ router.register("admin/bookings", BookingViewSet, basename="booking")
 router.register("superadmin/add-on-templates", SuperAdminAddOnTemplateViewSet, basename="superadmin-add-on-template")
 router.register("superadmin/add-on-template-requests", SuperAdminAddOnTemplateRequestViewSet, basename="superadmin-add-on-template-request")
 
-from booking.pms_charge_views import PMSStayChargesView, PMSChargeIssueInvoiceView, PMSSettleAllView
+from booking.pms_charge_views import (PMSStayChargesView, PMSChargeIssueInvoiceView, PMSSettleAllView,
+    PMSSelectedIssueInvoicesView, PMSSettleSelectedView)
 
 from booking.pms_hourly_rooms import PMSHourlyRoomsView
 
+from booking.ota_room_inventory_views import OTARoomQuantityView, OTASelectedRoomsView, OTARoomClosuresView, OTAReopenRoomsView
+
 urlpatterns = [
+    path("admin/bookings/<uuid:booking_id>/charges/issue-invoices/", PMSSelectedIssueInvoicesView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/settle-selected/", PMSSettleSelectedView.as_view()),
+    path("admin/ota-rooms/room-quantity/", OTARoomQuantityView.as_view()),
+    path("admin/ota-rooms/rooms/", OTASelectedRoomsView.as_view()),
+    path("admin/ota-rooms/rooms/<int:pk>/", OTASelectedRoomsView.as_view()),
+    path("admin/ota-rooms/closures/", OTARoomClosuresView.as_view()),
+    path("admin/ota-rooms/reopen/", OTAReopenRoomsView.as_view()),
     path("admin/room-board/hourly-rooms/", PMSHourlyRoomsView.as_view(), name="pms-hourly-rooms"),
     path("admin/bookings/<uuid:booking_id>/charges/", PMSStayChargesView.as_view()),
     path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/", PMSStayChargesView.as_view()),

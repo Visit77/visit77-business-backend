@@ -190,6 +190,8 @@ def ota_sellable_room_count_for_date(room_type, stay_date):
             PhysicalRoom.Status.CLEANING,
         ],
     ).values_list("id", flat=True)
+    from booking.ota_room_closures import closed_room_ids
+    eligible_room_ids = eligible_room_ids.exclude(pk__in=closed_room_ids(room_type.hotel, stay_date, stay_date+timedelta(days=1)))
     blocked_room_ids = PhysicalRoomBlock.objects.filter(
         physical_room_id__in=eligible_room_ids,
         is_active=True,
@@ -1009,6 +1011,8 @@ def _available_physical_rooms_for_booking_room(booking_room):
         and booking.hotel.package in [Hotel.Package.OTA, Hotel.Package.OTA_PMS]
     ):
         candidates = candidates.filter(ota_enabled=True, ota_sale_open=True)
+        from booking.ota_room_closures import closed_room_ids
+        candidates = candidates.exclude(pk__in=closed_room_ids(booking.hotel, booking.check_in, booking.check_out))
     from booking.hourly_services import overnight_hourly_room_ids
     candidates = candidates.exclude(id__in=overnight_hourly_room_ids(booking.hotel, booking.check_in, booking.check_out))
     from booking.pms_room_access import hourly_room_ids
@@ -1560,6 +1564,8 @@ def estimate_booking(data):
         except (RoomType.DoesNotExist, RatePlan.DoesNotExist):
             raise ValidationError({"rooms": "A selected room type or rate plan is unavailable."})
         quantity = requested["quantity"]
+        from booking.ota_room_closures import assert_closure_capacity
+        assert_closure_capacity(room_type, check_in, check_out, quantity, booking_source(data))
         extra_beds = requested.get("extra_beds", 0)
         validate_requested_extra_beds(room_type, extra_beds, quantity)
         validate_extra_bed_settlement(room_type, guest_market, extra_beds)
@@ -1913,6 +1919,8 @@ def create_booking(data, idempotency_key=None):
         except (RoomType.DoesNotExist, RatePlan.DoesNotExist):
             raise ValidationError({"rooms": "A selected room type or rate plan is unavailable."})
         quantity = requested["quantity"]
+        from booking.ota_room_closures import assert_closure_capacity
+        assert_closure_capacity(room_type, check_in, check_out, quantity, source)
         if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
             from booking.hourly_services import assert_overnight_capacity
             assert_overnight_capacity(room_type, check_in, check_out, quantity, source, data.get("_hourly_capacity_exclude_booking_id"))

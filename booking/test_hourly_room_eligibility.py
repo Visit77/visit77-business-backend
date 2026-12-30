@@ -81,7 +81,39 @@ class HourlyRoomEligibilityTests(TestCase):
         PhysicalRoom.objects.filter(pk=self.rooms[0].pk).update(status='occupied')
         response=self.client.get(self.base+'room-selection/',{'room_type_id':self.room_type.pk,'is_selected':True},**self.headers)
         row=response.data['data'][0]
-        self.assertFalse(row['can_add_to_hourly'])
-        self.assertEqual(row['selection_block_reason'],'already_selected')
+        self.assertTrue(row['can_add_to_hourly'])
+        self.assertIsNone(row['selection_block_reason'])
         response=self.client.put(self.url,{'selected_room_ids':[self.rooms[0].pk]},format='json',**self.headers)
         self.assertEqual(response.status_code,200,response.data)
+
+    def test_add_flag_only_exposed_by_room_selection(self):
+        HourlyRoom.objects.filter(physical_room=self.rooms[0]).update(is_active=True)
+        response = self.client.get(self.base + 'room-selection/?is_selected=true', **self.headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = response.data['data']
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertIn('can_add_to_hourly', row)
+        for path in ('rooms/', f'rooms/{self.rooms[0].pk}/', 'room-quantity/'):
+            response = self.client.get(self.base + path, **self.headers)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertNotIn('can_add_to_hourly', str(response.data), path)
+
+    def test_unfiltered_selection_keeps_selected_and_checks_unselected_rooms(self):
+        blocked = PhysicalRoom.objects.create(hotel=self.hotel, room_type=self.room_type, room_number='103')
+        self.rooms.append(blocked)
+        selected, available = self.rooms[:2]
+        HourlyRoom.objects.filter(physical_room=selected).update(is_active=True)
+        PhysicalRoom.objects.filter(pk__in=[selected.pk, blocked.pk]).update(status='occupied')
+        response = self.client.get(self.base + 'room-selection/', {'room_type_id': self.room_type.pk}, **self.headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = {row['id']: row for row in response.data['data']}
+        self.assertEqual(set(rows), {room.pk for room in self.rooms})
+        self.assertTrue(rows[selected.pk]['is_selected'])
+        self.assertTrue(rows[selected.pk]['can_add_to_hourly'])
+        self.assertIsNone(rows[selected.pk]['selection_block_reason'])
+        self.assertFalse(rows[available.pk]['is_selected'])
+        self.assertTrue(rows[available.pk]['can_add_to_hourly'])
+        self.assertFalse(rows[blocked.pk]['is_selected'])
+        self.assertFalse(rows[blocked.pk]['can_add_to_hourly'])
+        self.assertEqual(rows[blocked.pk]['selection_block_reason'], 'occupied')

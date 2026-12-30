@@ -247,3 +247,189 @@ class PMSStayChargeTests(TestCase):
         response=self.client.patch(self.base+f'charges/{charge.pk}/',{'note':'After migration'},format='json',**self.headers)
         self.assertEqual(response.status_code,200,response.data)
         self.assertEqual(response.data['data']['total'],4400)
+
+    def test_continue_payment_saves_and_returns_issued_invoice_without_payment(self):
+        before_payments=Payment.objects.count()
+        payload=dict(self.payload,issue_invoice=True)
+        response=self.post('charges/',payload,HTTP_IDEMPOTENCY_KEY='continue-payment')
+        self.assertEqual(response.status_code,201,response.data)
+        data=response.data['data']
+        self.assertEqual(data['status'],'invoiced')
+        self.assertEqual(data['invoice_id'],data['invoice']['id'])
+        self.assertEqual(data['invoice']['total'],4400)
+        self.assertFalse(data['can_edit'])
+        self.assertIn('invoice_pdf_url',data['invoice'])
+        self.assertEqual(Payment.objects.count(),before_payments)
+        self.assertEqual([x['type'] for x in self.section()['items']],['receipt','invoice'])
+        replay=self.post('charges/',payload,HTTP_IDEMPOTENCY_KEY='continue-payment')
+        self.assertEqual(replay.status_code,201,replay.data)
+        self.assertEqual(replay.data['data']['invoice_id'],data['invoice_id'])
+        self.assertEqual(PMSStayCharge.objects.count(),1)
+        self.assertEqual(self.booking.invoices.count(),2)
+        self.assertEqual(self.post('charges/',dict(payload,note='Different'),HTTP_IDEMPOTENCY_KEY='continue-payment').status_code,400)
+
+    def test_continue_payment_updates_existing_draft_and_is_replayable_after_issue(self):
+        charge=self.add()
+        url=self.base+f'charges/{charge.pk}/'
+        payload={'issue_invoice':True,'discount':{'mode':'fixed','value':1000}}
+        response=self.client.patch(url,payload,format='json',**self.headers,HTTP_IDEMPOTENCY_KEY='update-continue')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['data']['invoice']['total'],3900)
+        replay=self.client.patch(url,payload,format='json',**self.headers,HTTP_IDEMPOTENCY_KEY='update-continue')
+        self.assertEqual(replay.status_code,200,replay.data)
+        self.assertEqual(replay.data['data']['invoice_id'],response.data['data']['invoice_id'])
+        self.assertEqual(self.booking.invoices.count(),2)
+
+    def test_invoice_issue_failure_rolls_back_charge_save(self):
+        from rest_framework.exceptions import ValidationError
+        before=self.booking.invoices.count()
+        with patch('booking.pms_charge_views.issue_invoice',side_effect=ValidationError('Simulated issue failure')):
+            response=self.post('charges/',dict(self.payload,issue_invoice=True),HTTP_IDEMPOTENCY_KEY='failed-continue')
+        self.assertEqual(response.status_code,400,response.data)
+        self.assertEqual(PMSStayCharge.objects.count(),0)
+        self.assertEqual(self.booking.invoices.count(),before)
+        self.assertFalse(PMSPaymentOperation.objects.filter(key='failed-continue').exists())
+
+    def test_select_one_charge_and_settle_only_that_charge(self):
+        charges=[self.add({'lines':[{'description':f'Charge {n}','unit_price':amount}]}) for n,amount in enumerate([2500,5000,3500],1)]
+        section=self.section()
+        self.assertEqual(section['selectable_count'],3)
+        self.assertEqual(section['selectable_balance'],11000)
+        self.assertFalse(section['items'][0]['is_selectable'])
+        first=next(x for x in section['items'] if x.get('charge_id')==str(charges[0].pk))
+        self.assertEqual(first['selection_type'],'charge')
+        self.assertEqual(first['selection_id'],str(charges[0].pk))
+        response=self.post('settle-selected/',{'charge_ids':[str(charges[0].pk)],'provider':'cash','amount':2500},HTTP_IDEMPOTENCY_KEY='select-first')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(len(response.data['data']['payments']),1)
+        self.assertEqual(response.data['data']['payment_section']['outstanding_balance'],8500)
+        for charge in charges[1:]:
+            charge.refresh_from_db();self.assertIsNone(charge.invoice_id)
+            self.assertEqual(charge.status,'unbilled')
+        self.assertEqual(self.booking.invoices.count(),2)
+        self.assertEqual(self.section()['selectable_count'],2)
+        self.assertFalse(self.section()['can_check_out'])
+
+    def test_issue_selected_invoices_without_paying_is_idempotent(self):
+        charges=[self.add(),self.add(),self.add()]
+        before=Payment.objects.count()
+        payload={'charge_ids':[str(charges[0].pk),str(charges[2].pk)]}
+        response=self.post('charges/issue-invoices/',payload)
+        self.assertEqual(response.status_code,200,response.data)
+        ids=[x['id'] for x in response.data['data']['invoices']]
+        self.assertEqual(len(ids),1)
+        self.assertEqual(Payment.objects.count(),before)
+        repeated=self.post('charges/issue-invoices/',payload)
+        self.assertEqual([x['id'] for x in repeated.data['data']['invoices']],ids)
+        self.assertEqual(self.booking.invoices.count(),2)
+        charges[1].refresh_from_db();self.assertIsNone(charges[1].invoice_id)
+        section=self.section()
+        card=next(x for x in section['items'] if str(charges[0].pk) in x.get('charge_ids', []))
+        self.assertEqual(card['selection_type'],'invoice')
+        self.assertEqual(card['selection_id'],ids[0])
+        self.assertEqual(card['charge_titles'],['Charge (1)', 'Charge (3)'])
+
+    def test_selected_mixed_draft_and_partial_invoice_replay_and_order_independence(self):
+        partial=self.add();invoice=self.issue(partial)
+        record_payment(self.booking,{'invoice_id':invoice.pk,'amount':Decimal(2000),'provider':'cash','status':'paid'},auto_assign=False)
+        draft=self.add({'lines':[{'description':'Laundry','unit_price':2500}]})
+        untouched=self.add()
+        payload={'charge_ids':[str(draft.pk)],'invoice_ids':[str(invoice.pk)],'provider':'cash','amount':4900}
+        before=Payment.objects.count()
+        response=self.post('settle-selected/',payload,HTTP_IDEMPOTENCY_KEY='mixed-selected')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(len(response.data['data']['payments']),2)
+        self.assertEqual(response.data['data']['payment_section']['outstanding_balance'],4400)
+        replay=self.post('settle-selected/',payload,HTTP_IDEMPOTENCY_KEY='mixed-selected')
+        self.assertEqual(replay.status_code,200,replay.data)
+        self.assertEqual(Payment.objects.count(),before+2)
+        untouched.refresh_from_db();self.assertIsNone(untouched.invoice_id)
+        changed=self.post('settle-selected/',dict(payload,amount=1),HTTP_IDEMPOTENCY_KEY='mixed-selected')
+        self.assertEqual(changed.status_code,400)
+
+    def test_selected_validation_is_atomic_and_prevents_double_counting(self):
+        first=self.add();second=self.add()
+        invoice=self.issue(first)
+        before_invoices=self.booking.invoices.count();before_payments=Payment.objects.count()
+        payloads=[
+            {'charge_ids':[],'invoice_ids':[],'amount':0},
+            {'charge_ids':[str(second.pk),str(second.pk)],'amount':8800},
+            {'charge_ids':[str(first.pk)],'invoice_ids':[str(invoice.pk)],'amount':8800},
+            {'charge_ids':[str(second.pk)],'amount':1},
+            {'invoice_ids':[str(self.room_invoice.pk)],'amount':0}]
+        for n,payload in enumerate(payloads):
+            response=self.post('settle-selected/',dict(payload,provider='cash'),HTTP_IDEMPOTENCY_KEY=f'bad-{n}')
+            self.assertEqual(response.status_code,400,response.data)
+        self.assertEqual(self.booking.invoices.count(),before_invoices)
+        self.assertEqual(Payment.objects.count(),before_payments)
+        second.refresh_from_db();self.assertIsNone(second.invoice_id)
+        self.assertEqual(self.post('settle-selected/',{'charge_ids':[str(second.pk)],'provider':'cash','amount':4400}).status_code,400)
+
+    def test_selected_foreign_booking_ids_and_cancelled_charges_are_rejected(self):
+        other_booking=Booking.objects.create(hotel=self.hotel,source='pms',reference='OTHER',status='checked_in',check_in=self.booking.check_in,check_out=self.booking.check_out)
+        other=PMSStayCharge.objects.create(booking=other_booking,number=1,total=100)
+        charge=self.add()
+        self.client.delete(self.base+f'charges/{charge.pk}/',**self.headers)
+        for ids in [[str(other.pk)],[str(charge.pk)]]:
+            self.assertEqual(self.post('charges/issue-invoices/',{'charge_ids':ids}).status_code,400)
+            self.assertEqual(self.post('settle-selected/',{'charge_ids':ids,'amount':100,'provider':'cash'},HTTP_IDEMPOTENCY_KEY='foreign-'+ids[0]).status_code,400)
+        self.assertEqual(other.status,'unbilled')
+
+    def test_selected_issue_or_payment_failure_rolls_back_whole_batch(self):
+        charges=[self.add(),self.add()]
+        before=self.booking.invoices.count()
+        from rest_framework.exceptions import ValidationError
+        with patch('booking.services.record_payment',side_effect=ValidationError('Payment failure')):
+            response=self.post('settle-selected/',{'charge_ids':[str(c.pk) for c in charges],'provider':'cash','amount':8800},HTTP_IDEMPOTENCY_KEY='selected-failure')
+        self.assertEqual(response.status_code,400,response.data)
+        self.assertEqual(self.booking.invoices.count(),before)
+        self.assertFalse(PMSStayCharge.objects.filter(invoice__isnull=False).exists())
+        self.assertFalse(PMSPaymentOperation.objects.filter(key='selected-failure').exists())
+
+    def test_already_issued_charge_ids_can_be_selected_for_payment(self):
+        charge=self.add();invoice=self.issue(charge)
+        response=self.post('settle-selected/',{'charge_ids':[str(charge.pk)],'provider':'cash','amount':4400},HTTP_IDEMPOTENCY_KEY='issued-charge-selected')
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(len(response.data['data']['payments']),1)
+        self.assertEqual(self.booking.invoices.count(),2)
+        self.assertEqual(response.data['data']['invoices'][0]['id'],str(invoice.pk))
+        self.assertTrue(self.section()['can_check_out'])
+
+    def test_combined_selected_invoice_preserves_rules_and_one_payment_receipt(self):
+        charges = [self.add(), self.add(), self.add()]
+        before = Payment.objects.count()
+        payload = {'charge_ids': [str(c.pk) for c in charges[:2]], 'provider': 'cash', 'amount': 8800}
+        response = self.post('settle-selected/', payload, HTTP_IDEMPOTENCY_KEY='combined')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(len(response.data['data']['invoices']), 1)
+        self.assertEqual(len(response.data['data']['payments']), 1)
+        self.assertEqual(Payment.objects.count(), before + 1)
+        for c in charges: c.refresh_from_db()
+        self.assertEqual(charges[0].invoice_id, charges[1].invoice_id)
+        self.assertIsNone(charges[2].invoice_id)
+        invoice = charges[0].invoice
+        self.assertEqual(invoice.total, 8800)
+        self.assertEqual(invoice.discount_total, 1000)
+        self.assertEqual(invoice.tax_total, 200)
+        self.assertEqual(invoice.lines.count(), 4)
+        self.assertEqual(len(invoice.charge_snapshot['stay_charges']), 2)
+        self.assertEqual(self.section()['outstanding_balance'], 4400)
+        self.assertEqual(self.post('settle-selected/', payload, HTTP_IDEMPOTENCY_KEY='combined').data, response.data)
+        self.assertEqual(Payment.objects.count(), before + 1)
+
+    def test_distinct_issued_invoices_cannot_be_merged(self):
+        first, second = self.add(), self.add()
+        self.issue(first); self.issue(second)
+        before = self.booking.invoices.count()
+        response = self.post('charges/issue-invoices/', {'charge_ids': [str(first.pk), str(second.pk)]})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.booking.invoices.count(), before)
+
+    def test_settle_all_combines_unbilled_charges(self):
+        charges = [self.add(), self.add()]
+        response = self.post('settle-all/', {'provider': 'cash', 'amount': 8800}, HTTP_IDEMPOTENCY_KEY='all-combined')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(len(response.data['data']['payments']), 1)
+        self.assertEqual(self.booking.invoices.count(), 2)
+        for c in charges: c.refresh_from_db()
+        self.assertEqual(charges[0].invoice_id, charges[1].invoice_id)
