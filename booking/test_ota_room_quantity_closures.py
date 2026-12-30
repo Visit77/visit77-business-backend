@@ -49,6 +49,21 @@ class OTARoomQuantityClosureTests(TestCase):
         self.assertEqual(data['total_ota_room_count'],2)
         self.assertEqual(data['total_booking_count'],0)
 
+    def test_quantity_excludes_archived_types_and_their_rooms_from_totals(self):
+        archived = RoomType.objects.create(hotel=self.hotel, core_room_type_id=1000,
+            name='Archived', core_active=False)
+        PhysicalRoom.objects.create(hotel=self.hotel, room_type=archived,
+            room_number='ARCHIVED', ota_enabled=True)
+        response = self.get('room-quantity/')
+        self.assertEqual(response.status_code, 200, response.data)
+        data = response.data['data']
+        self.assertEqual({row['id'] for row in data['room_types']}, {self.room_type.pk, self.empty.pk})
+        self.assertEqual(data['total_ota_room_count'], 2)
+        filtered = self.get('room-quantity/', {'room_type_id': archived.pk})
+        self.assertEqual(filtered.status_code, 200, filtered.data)
+        self.assertEqual(filtered.data['data']['room_types'], [])
+        self.assertEqual(filtered.data['data']['total_ota_room_count'], 0)
+
     def test_close_now_condition_and_reopen_change_ota_not_pms_state(self):
         response=self.close()
         self.assertEqual(response.status_code,201,response.data)

@@ -7,7 +7,7 @@ from booking.ota_room_closures import closure_statuses
 
 
 def room_quantity(hotel, *, room_type_id=None):
-    types=RoomType.objects.filter(hotel=hotel).order_by('name','id')
+    types=RoomType.objects.filter(hotel=hotel,core_active=True).order_by('name','id')
     if room_type_id is not None:types=types.filter(pk=room_type_id)
     types=list(types)
     rooms=list(PhysicalRoom.objects.filter(hotel=hotel,room_type_id__in=[r.pk for r in types],is_active=True,ota_enabled=True))

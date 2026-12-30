@@ -209,3 +209,7 @@ examples.
 `/api/v1/admin/ota-rooms/room-selection/` is an alias of
 `/api/v1/admin/ota-rooms/selection/`. Both use the same view, methods, headers,
 query filters, request bodies and responses; no redirect is performed.
+
+Room quantity includes only `core_active: true` room types. Active types with
+zero OTA rooms remain visible; archived types and their rooms are excluded from
+quantity cards and summary totals. This does not modify `room_type_count` inventory.
