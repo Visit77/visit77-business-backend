@@ -203,3 +203,9 @@ Quantity and single close condition**, with 14 requests/actual isolated response
 examples for the full flow. Set future `closure_start_date`, `closure_end_date`
 and the existing business/type/physical-room variables before using the schedule
 examples.
+
+### Room-selection alias
+
+`/api/v1/admin/ota-rooms/room-selection/` is an alias of
+`/api/v1/admin/ota-rooms/selection/`. Both use the same view, methods, headers,
+query filters, request bodies and responses; no redirect is performed.

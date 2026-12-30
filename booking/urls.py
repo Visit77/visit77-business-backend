@@ -206,6 +206,7 @@ urlpatterns = [
     path("admin/guests/<int:profile_id>/stay-history/", HotelGuestStayHistoryView.as_view()),
     path("admin/available-rooms/search/", PMSAvailableRoomSearchView.as_view()),
     path("admin/ota-rooms/selection/", OTARoomSelectionView.as_view()),
+    path("admin/ota-rooms/room-selection/", OTARoomSelectionView.as_view()),
     path("admin/ota-notifications/", OTAHotelNotificationView.as_view()),
     path(
         "admin/ota-notifications/<int:notification_id>/read/",
