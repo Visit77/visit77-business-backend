@@ -136,6 +136,7 @@ urlpatterns = [
     path("admin/ota-rooms/rooms/<int:pk>/", OTASelectedRoomsView.as_view()),
     path("admin/ota-rooms/closures/", OTARoomClosuresView.as_view()),
     path("admin/ota-rooms/reopen/", OTAReopenRoomsView.as_view()),
+    path("admin/ota-rooms/closures/reopen/", OTAReopenRoomsView.as_view()),
     path("admin/room-board/hourly-rooms/", PMSHourlyRoomsView.as_view(), name="pms-hourly-rooms"),
     path("admin/bookings/<uuid:booking_id>/charges/", PMSStayChargesView.as_view()),
     path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/", PMSStayChargesView.as_view()),

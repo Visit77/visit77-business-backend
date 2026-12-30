@@ -220,3 +220,13 @@ class OTARoomQuantityClosureTests(TestCase):
         self.reservation(status='checked_in',check_in=today,check_out=today+timedelta(days=1))
         response=self.schedule()
         self.assertEqual(response.status_code,201,response.data)
+
+    def test_closures_reopen_alias_uses_same_reopen_behavior(self):
+        self.assertEqual(self.close().status_code, 201)
+        response = self.post('closures/reopen/', {'room_type_id': self.room_type.pk,
+            'physical_room_ids': [self.rooms[0].pk], 'close_all': False})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['reopened_room_ids'], [self.rooms[0].pk])
+        self.rooms[0].refresh_from_db()
+        self.assertTrue(self.rooms[0].ota_sale_open)
+        self.assertFalse(OTAPhysicalRoomClosure.objects.filter(physical_room=self.rooms[0], is_active=True).exists())

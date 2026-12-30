@@ -217,3 +217,7 @@ quantity cards and summary totals. This does not modify `room_type_count` invent
 Selection responses (including the room-selection alias) omit room view, room
 standard and bed details: `room_view`, `room_views`, `room_standard`,
 `room_standard_id`, `beds`, `bed_type`, `bed_types`. Other room-detail APIs retain them.
+
+`POST /api/v1/admin/ota-rooms/closures/reopen/` is a direct alias of
+`POST /api/v1/admin/ota-rooms/reopen/`, using the same body and response.
+For all rooms of a type use `reopen_all: true` (not `close_all`).
