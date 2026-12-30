@@ -213,3 +213,7 @@ query filters, request bodies and responses; no redirect is performed.
 Room quantity includes only `core_active: true` room types. Active types with
 zero OTA rooms remain visible; archived types and their rooms are excluded from
 quantity cards and summary totals. This does not modify `room_type_count` inventory.
+
+Selection responses (including the room-selection alias) omit room view, room
+standard and bed details: `room_view`, `room_views`, `room_standard`,
+`room_standard_id`, `beds`, `bed_type`, `bed_types`. Other room-detail APIs retain them.

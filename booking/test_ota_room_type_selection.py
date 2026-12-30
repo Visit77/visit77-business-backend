@@ -74,3 +74,22 @@ class OTARoomTypeSelectionTests(TestCase):
         self.hotel.inventory_mode='room_type_count';self.hotel.save(update_fields=['inventory_mode'])
         self.assertEqual(self.client.get(self.url,**self.headers).status_code,400)
         self.assertEqual(self.client.put(self.url,{'selected_room_ids':[self.rooms[0].pk]},format='json',**self.headers).status_code,400)
+
+    def test_selection_aliases_omit_room_view_standard_and_beds(self):
+        self.room_type.room_price_setup = True
+        self.room_type.save(update_fields=['room_price_setup'])
+        room = self.rooms[0]
+        room.core_snapshot = {'room_view': 'City', 'room_standard': {'id': 1},
+            'beds': [{'bed_type': 'King'}]}
+        room.save(update_fields=['core_snapshot'])
+        for endpoint in ('selection/', 'room-selection/'):
+            for params in ({'include_unselected': True}, {'room_type_id': self.room_type.pk}):
+                response = self.client.get('/api/v1/admin/ota-rooms/' + endpoint,
+                    params, **self.headers)
+                self.assertEqual(response.status_code, 200, response.data)
+                data = response.data['data']
+                rows = data if isinstance(data, list) else [r for t in data['room_types'] for r in t['rooms']]
+                self.assertTrue(rows)
+                for row in rows:
+                    for field in ('room_view', 'room_views', 'room_standard', 'room_standard_id', 'beds', 'bed_type', 'bed_types'):
+                        self.assertNotIn(field, row)

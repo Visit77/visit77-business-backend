@@ -2619,6 +2619,17 @@ class OTARoomSelectionView(APIView):
         }
 
     @staticmethod
+    def _selection_payload(*args, **kwargs):
+        payload = OTARoomSelectionView._payload(*args, **kwargs)
+        removed = {'room_view', 'room_views', 'room_standard', 'room_standard_id',
+                   'bed_type', 'bed_types', 'beds'}
+        for room_type in payload.get('room_types', []):
+            for room in room_type.get('rooms', []):
+                for key in removed:
+                    room.pop(key, None)
+        return payload
+
+    @staticmethod
     def _selection_room_type(request, hotel):
         if 'room_type_id' not in request.query_params:
             return None
@@ -2668,7 +2679,7 @@ class OTARoomSelectionView(APIView):
                 timeline_status=query.validated_data["timeline_status"],
                 request=request,
             ))
-        return success(self._payload(
+        return success(self._selection_payload(
             hotel,
             timeline_status=query.validated_data["timeline_status"],
             request=request,
@@ -2715,7 +2726,7 @@ class OTARoomSelectionView(APIView):
                 )
         if inventory_mode == Hotel.InventoryMode.ROOM_TYPE_COUNT:
             return success(self._ota_only_payload(hotel, request=request))
-        return success(self._payload(hotel, request=request, require_price_setup=True))
+        return success(self._selection_payload(hotel, request=request, require_price_setup=True))
 
     @transaction.atomic
     def put(self, request):
@@ -2867,7 +2878,7 @@ class OTARoomSelectionView(APIView):
             ensure_daily_inventory_for_room_type(room_type)
         if selected_room_type is not None:
             return success(self._selection_rows(request, hotel, selected_room_type))
-        return success(self._payload(hotel, request=request, require_price_setup=True))
+        return success(self._selection_payload(hotel, request=request, require_price_setup=True))
 
 
 class OTARoomHistoryView(APIView):
