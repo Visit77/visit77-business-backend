@@ -47,6 +47,7 @@ from booking.models import (
 _CHARGE_SNAPSHOT_MONEY_KEYS = {
     "value", "amount", "calculation_base", "manual_charge_total",
     "discount_amount", "adjustment_amount", "manual_tax_total",
+    "total_additional_charges", "previous_balance",
 }
 
 
@@ -2001,6 +2002,20 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "receipt_pdf_url": receipt_url,
         }
 
+    def receipt_pending_charge_groups(self, payment, previous_receipt=None):
+        groups = decimalize_charge_snapshot(dict((payment.receipt_snapshot or {}).get('pending_charge_groups') or {}))
+        if (payment.invoice.charge_scope == Invoice.ChargeScope.PMS
+                and payment.booking.source != Booking.Source.HOURLY
+                and 'total_additional_charges' not in groups):
+            # Adapt old frozen snapshots for display without rewriting their records.
+            additional = Decimal(str(groups.get('grand_total') or 0))
+            previous = Decimal(str((previous_receipt.receipt_snapshot or {}).get('remaining_balance') or 0)) if previous_receipt else Decimal('0')
+            groups.update(total_additional_charges=additional, previous_balance=previous,
+                          grand_total=additional + previous)
+        if 'total_additional_charges' in groups:
+            groups['grand_total'] = Decimal(str(groups.get('grand_total') or 0))
+        return groups
+
     def get_latest_receipt_summary(self, obj):
         payment = self._latest_receipt(obj)
         if not payment:
@@ -2381,7 +2396,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             total_charges + adjustment_delta - discount_delta,
             Decimal("0"),
         )
-        return {
+        result = {
             "room_charges": room_group,
             "additional_charges": {
                 "meal_plans": meal_group,
@@ -2413,6 +2428,15 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "grand_total": gross_additions_total,
         }
 
+        if obj.charge_scope == Invoice.ChargeScope.PMS and obj.booking.source != Booking.Source.HOURLY:
+            previous_balance = Decimal(str((receipt_snapshot or {}).get('remaining_balance') or 0))
+            result.update({
+                'total_additional_charges': gross_additions_total,
+                'previous_balance': previous_balance,
+                'grand_total': gross_additions_total + previous_balance,
+            })
+        return result
+
     def get_payment_summary(self, obj):
         latest = self.get_latest_receipt_summary(obj)
         previous_balance = (
@@ -2421,7 +2445,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
         pending_groups = self.get_pending_charge_groups(obj)
         return {
             "previous_balance": previous_balance,
-            "pending_charges_total": pending_groups["grand_total"],
+            "pending_charges_total": pending_groups.get("total_additional_charges", pending_groups["grand_total"]),
             "credit_adjustments_total": pending_groups["credits"]["total"],
             "amount_paid": obj.paid_amount,
             "amount_due": obj.balance,

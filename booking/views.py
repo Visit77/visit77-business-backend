@@ -967,8 +967,8 @@ class AdminReceiptDetailView(APIView):
                 invoice_serializer.receipt_summary(previous_receipt)
                 if previous_receipt else None
             ),
-            "pending_charge_groups": decimalize_charge_snapshot(
-                (payment.receipt_snapshot or {}).get("pending_charge_groups") or {}
+            "pending_charge_groups": invoice_serializer.receipt_pending_charge_groups(
+                payment, previous_receipt
             ),
         })
         return success(data)

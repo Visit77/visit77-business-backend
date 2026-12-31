@@ -4672,6 +4672,7 @@ class BookingApiTests(BookingServiceTests):
             Decimal("353000.00"),
         )
         pending = serialized["pending_charge_groups"]
+        self.assertEqual(pending['grand_total'], pending['total_additional_charges'] + pending['previous_balance'])
         self.assertEqual(pending["additional_charges"]["total"], Decimal("10000.00"))
         pending_manual_line = pending["additional_charges"]["manual_charges"]["lines"][0]
         self.assertIsNone(pending_manual_line["title"])
@@ -4685,7 +4686,7 @@ class BookingApiTests(BookingServiceTests):
         self.assertEqual(pending["taxes"]["total"], Decimal("1000.00"))
         self.assertEqual(pending["total_charges"], Decimal("10000.00"))
         self.assertEqual(pending["subtotal"], Decimal("10000.00"))
-        self.assertEqual(pending["grand_total"], Decimal("11000.00"))
+        self.assertEqual(pending["total_additional_charges"], Decimal("11000.00"))
         self.assertEqual(serialized["payment_summary"]["amount_due"], Decimal("364000.00"))
 
         second_payment = record_payment(booking, {
@@ -4706,11 +4707,11 @@ class BookingApiTests(BookingServiceTests):
             Decimal("1000.00"),
         )
         self.assertEqual(
-            after_receipt["pending_charge_groups"]["grand_total"],
+            after_receipt["pending_charge_groups"]["total_additional_charges"],
             Decimal("0.00"),
         )
         self.assertEqual(
-            Decimal(second_payment.receipt_snapshot["pending_charge_groups"]["grand_total"]),
+            Decimal(second_payment.receipt_snapshot["pending_charge_groups"]["total_additional_charges"]),
             Decimal("11000.00"),
         )
 
@@ -4741,7 +4742,9 @@ class BookingApiTests(BookingServiceTests):
         self.assertEqual(
             receipt_data["pending_charge_groups"]["total_charges"], 10000.0
         )
-        self.assertEqual(receipt_data["pending_charge_groups"]["grand_total"], 11000.0)
+        self.assertEqual(receipt_data["pending_charge_groups"]["total_additional_charges"], 11000.0)
+        self.assertEqual(receipt_data["pending_charge_groups"]["grand_total"], 364000.0)
+        self.assertEqual(receipt_data["pending_charge_groups"]["previous_balance"], 353000.0)
         self.assertEqual(
             receipt_data["previous_receipt_summary"]["receipt_number"],
             payment.receipt_number,
@@ -4805,11 +4808,12 @@ class BookingApiTests(BookingServiceTests):
 
         serialized = InvoiceSerializer(invoice).data
         pending = serialized["pending_charge_groups"]
+        self.assertEqual(pending['grand_total'], pending['total_additional_charges'] + pending['previous_balance'])
         self.assertEqual(pending["room_charges"]["lines"], [])
         self.assertEqual(pending["additional_charges"]["lines"], [])
         self.assertEqual(pending["total_charges"], Decimal("0"))
         self.assertEqual(pending["subtotal"], Decimal("0"))
-        self.assertEqual(pending["grand_total"], Decimal("0"))
+        self.assertEqual(pending["total_additional_charges"], Decimal("0"))
         self.assertEqual(pending["credits"]["total"], Decimal("2000"))
         self.assertEqual(pending["credits"]["lines"][0]["title"], "Lunch Test")
         self.assertEqual(
@@ -4878,10 +4882,11 @@ class BookingApiTests(BookingServiceTests):
 
         serialized = InvoiceSerializer(invoice).data
         pending = serialized["pending_charge_groups"]
+        self.assertEqual(pending['grand_total'], pending['total_additional_charges'] + pending['previous_balance'])
         self.assertEqual(pending["total_charges"], Decimal("10000"))
         self.assertEqual(pending["subtotal"], Decimal("10000"))
         self.assertNotIn("gross_additions_total", pending)
-        self.assertEqual(pending["grand_total"], Decimal("10000"))
+        self.assertEqual(pending["total_additional_charges"], Decimal("10000"))
         self.assertEqual(pending["credits"]["total"], Decimal("15000"))
         self.assertEqual(
             pending["credits"]["lines"][0]["title"],
@@ -4943,7 +4948,7 @@ class BookingApiTests(BookingServiceTests):
         self.assertEqual(pending["credits"]["lines"], [])
         self.assertEqual(pending["credits"]["total"], Decimal("0"))
         self.assertEqual(pending["total_charges"], Decimal("0"))
-        self.assertEqual(pending["grand_total"], Decimal("0"))
+        self.assertEqual(pending["total_additional_charges"], Decimal("0"))
 
     def test_pending_groups_include_discount_and_adjustment_deltas(self):
         self.hotel.pms_invoice_charges = {
@@ -4991,7 +4996,7 @@ class BookingApiTests(BookingServiceTests):
             "change": "increased",
         })
         self.assertEqual(pending["subtotal"], Decimal("7000"))
-        self.assertEqual(pending["grand_total"], Decimal("7000"))
+        self.assertEqual(pending["total_additional_charges"], Decimal("7000"))
         self.assertEqual(pending["credits"]["total"], Decimal("0"))
 
     def test_pending_credits_keep_discount_and_adjustment_sources(self):
@@ -5024,7 +5029,7 @@ class BookingApiTests(BookingServiceTests):
         invoice.refresh_from_db()
 
         pending = InvoiceSerializer(invoice).data["pending_charge_groups"]
-        self.assertEqual(pending["grand_total"], Decimal("0"))
+        self.assertEqual(pending["total_additional_charges"], Decimal("0"))
         self.assertEqual(pending["credits"]["total"], Decimal("7000"))
         self.assertEqual(
             [(line["source_type"], line["title"], line["amount"])

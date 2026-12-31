@@ -303,3 +303,28 @@ Run the Booking Engine migrations, including `0101_pmspaymentoperation_pmsstaych
 before serving this version. Restart the Booking API and existing worker services
 with the release. No new Beat schedule is needed. Historical invoices/receipts are
 read into the payment section; historical unbilled charges are not invented.
+
+## PMS pending-charge totals after a partial payment
+
+PMS invoice `pending_charge_groups` now exposes:
+
+```json
+{
+  "total_additional_charges": 76000,
+  "previous_balance": 100000,
+  "grand_total": 176000
+}
+```
+
+`total_additional_charges` retains the former pending `grand_total` calculation,
+including the pending section's discount, adjustment, service charges and taxes.
+`grand_total` is now that total plus the latest receipt's remaining balance.
+Existing removed-charge `credits` stay separate; `payment_summary.amount_due`
+remains the authoritative payable balance. `payment_summary.pending_charges_total`
+continues to contain only additional charges, preventing double counting.
+
+New receipt snapshots freeze this pending section before the payment. After the
+payment, the invoice's pending section carries only the new remaining balance
+until more charges are added. Receipt detail adapts historical PMS pending totals
+for display without rewriting saved receipt snapshots or monetary records.
+OTA and Hourly pending totals retain their existing behavior. No migration is required.
