@@ -59,6 +59,9 @@ class OTARoomTypeSelectionTests(TestCase):
         self.assertEqual(self.client.put(self.url,{'selected_room_ids':[self.rooms[0].pk]},format='json',**self.headers).status_code,400)
 
     def test_deselect_keeps_commitment_protection_and_legacy_response(self):
+        booking=Booking.objects.create(hotel=self.hotel,reference='OTA-COMMITTED',source='ota',
+            inventory_mode='physical_room',status='confirmed',check_in=self.check_in,check_out=self.check_out)
+        BookingRoom.objects.create(booking=booking,room_type=self.room_type,rate_plan=self.rate_plan)
         room=self.rooms[0]
         PhysicalRoom.objects.filter(pk=room.pk).update(ota_enabled=True)
         DailyInventory.objects.update_or_create(room_type=self.room_type,stay_date=self.check_in,
@@ -93,3 +96,39 @@ class OTARoomTypeSelectionTests(TestCase):
                 for row in rows:
                     for field in ('room_view', 'room_views', 'room_standard', 'room_standard_id', 'beds', 'bed_type', 'bed_types'):
                         self.assertNotIn(field, row)
+
+    def test_pms_booking_does_not_prevent_deselecting_ota_room(self):
+        room = self.rooms[1]
+        PhysicalRoom.objects.filter(pk=room.pk).update(ota_enabled=True)
+        booking = Booking.objects.create(hotel=self.hotel, reference='PMS-ONLY', source='pms',
+            inventory_mode='physical_room', status='checked_in', check_in=self.check_in, check_out=self.check_out)
+        booked = BookingRoom.objects.create(booking=booking, room_type=self.room_type, rate_plan=self.rate_plan)
+        assignment = RoomAssignment.objects.create(booking_room=booked, physical_room=room)
+        DailyInventory.objects.update_or_create(room_type=self.room_type, stay_date=self.check_in,
+            defaults={'total_rooms': 4, 'reserved_rooms': 1, 'held_rooms': 2})
+        response = self.client.put(self.url, {'deselected_room_ids': [room.pk]}, format='json', **self.headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        room.refresh_from_db(); booking.refresh_from_db(); assignment.refresh_from_db()
+        self.assertFalse(room.ota_enabled)
+        self.assertEqual(room.status, 'occupied')
+        self.assertEqual(booking.status, 'checked_in')
+        self.assertIsNone(assignment.released_at)
+
+    def test_live_ota_hold_blocks_removal_without_daily_inventory_row(self):
+        room = self.rooms[0]
+        PhysicalRoom.objects.filter(pk=room.pk).update(ota_enabled=True)
+        booking = Booking.objects.create(hotel=self.hotel, reference='OTA-HOLD', source='ota',
+            inventory_mode='physical_room', status='pending_payment', check_in=self.check_in, check_out=self.check_out,
+            hold_expires_at=timezone.now()+timedelta(minutes=10))
+        BookingRoom.objects.create(booking=booking, room_type=self.room_type, rate_plan=self.rate_plan, quantity=2)
+        DailyInventory.objects.filter(room_type=self.room_type).delete()
+        payload = {'deselected_room_ids': [room.pk]}
+        response = self.client.put(self.url, payload, format='json', **self.headers)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data['data']['conflict_dates'][0]['committed_rooms'], '2')
+        room.refresh_from_db(); self.assertTrue(room.ota_enabled)
+        booking.hold_expires_at=timezone.now()-timedelta(minutes=1)
+        booking.save(update_fields=['hold_expires_at'])
+        response = self.client.put(self.url, payload, format='json', **self.headers)
+        self.assertEqual(response.status_code, 200, response.data)
+        room.refresh_from_db(); self.assertFalse(room.ota_enabled)

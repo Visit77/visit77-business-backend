@@ -83,6 +83,7 @@ def search(data, *, public=True):
     if data.get('q'):
         links = links.filter(Q(package__hotel__name__icontains=data['q']) | Q(package__hotel__address__icontains=data['q']))
     candidates = []
+    search_now = timezone.now()
     for link in links:
         package, room_type = link.package, link.room_type
         hotel = package.hotel
@@ -104,7 +105,7 @@ def search(data, *, public=True):
                 if rate.kind == 'hourly':
                     candidate.update(hourly_rate_id=rate.pk, duration_hours=duration)
                 try:
-                    terms = rate_terms(candidate, package, rate)
+                    terms = rate_terms(dict(candidate, _quote_now=search_now), package, rate)
                 except ValidationError:
                     continue
                 candidate['start_at'] = terms[0]

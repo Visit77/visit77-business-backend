@@ -122,6 +122,18 @@ def rate_terms(data, package, rate):
             raise ValidationError('The day-stay session has ended.')
         # A still-running day session can be purchased for its remaining time.
         start = max(start, now)
+    elif kind == 'hourly':
+        if start.second or start.microsecond:
+            raise ValidationError('start_at must use minute precision.')
+        current_minute = now.replace(second=0, microsecond=0)
+        if start == current_minute and data.get('_allow_book_now', True):
+            # Give checkout at least five full minutes, rounding up to a minute.
+            earliest = now + timedelta(minutes=5)
+            start = earliest.replace(second=0, microsecond=0)
+            if start < earliest:
+                start += timedelta(minutes=1)
+        elif start <= now:
+            raise ValidationError('The selected start time has passed. Refresh availability and estimate.')
     elif start < now or start.second or start.microsecond:
         raise ValidationError('start_at must be a future datetime with minute precision.')
     if kind == 'hourly':
@@ -182,7 +194,7 @@ def quote_many(data, *, lock=False):
     if len({row['room_type_id'] for row in data['rooms']}) != len(data['rooms']):
         raise ValidationError({'rooms':'Combine duplicate room types using quantity.'})
     selections=[]
-    data=dict(data, _quote_now=timezone.now())
+    data=dict(data, _quote_now=data.get('_quote_now') or timezone.now())
     for row in data['rooms']:
         selection={key:value for key,value in data.items() if key not in ('rooms','quantity')}
         selection.update(row)
@@ -229,7 +241,9 @@ def create_stay(data, idempotency_key=None):
         existing = HourlyStay.objects.filter(booking__hotel=hotel, booking__idempotency_key=idempotency_key).first()
         if existing:
             return existing, False
-    payload, package, rate, room_type, rooms = quote(data, lock=True)
+    # A created booking must use the future start returned by search/estimate.
+    # Never silently move a stale confirmed selection during checkout.
+    payload, package, rate, room_type, rooms = quote(dict(data, _allow_book_now=False), lock=True)
     start, end = datetime.fromisoformat(payload['start_at']), datetime.fromisoformat(payload['end_at'])
     local_start = start.astimezone(ZoneInfo(hotel.timezone)).date()
     local_end = end.astimezone(ZoneInfo(hotel.timezone)).date()

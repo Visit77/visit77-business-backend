@@ -1013,3 +1013,22 @@ failed sends are not automatically retried, and missed pending tasks are recover
 by the existing minute schedule. Historical skipped hotel deliveries are not
 reset or resent automatically. No migration or new Beat schedule is required;
 restart the Booking API and Celery workers after deployment.
+
+### Current-minute hourly search (Book now)
+
+Hourly search and estimate accept a minute-precision start in the hotel's current
+local minute. They move that start to at least five minutes after server time,
+rounded up to a whole minute. For example, at `11:32:27`, requesting `11:32`
+returns `start_at: 11:38:00` and (for one hour) `end_at: 12:38:00`. Availability,
+rate-window boundaries and cleaning buffers are checked against the adjusted
+interval. Older minutes remain invalid; scheduled future times are unchanged.
+Day/night session behavior is unchanged.
+
+Use search `booking_selection.start_at` in estimate. Display the estimate's
+returned `check_in_date`, `start_time`, `end_time` and use its exact `start_at`
+when creating the booking. All rooms in `rooms[]` share the adjusted session.
+Create never silently moves a current/past start; it returns 400 and requires a
+fresh search/estimate if the returned start has elapsed. Payment hold expires at
+the earlier of the normal hold timeout or that selected start. The guest retains
+the full requested hourly duration; the five-minute buffer is not deducted from
+the stay. No migration or Core response format change is required.

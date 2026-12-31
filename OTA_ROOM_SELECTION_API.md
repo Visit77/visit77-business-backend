@@ -221,3 +221,11 @@ standard and bed details: `room_view`, `room_views`, `room_standard`,
 `POST /api/v1/admin/ota-rooms/closures/reopen/` is a direct alias of
 `POST /api/v1/admin/ota-rooms/reopen/`, using the same body and response.
 For all rooms of a type use `reopen_all: true` (not `close_all`).
+
+Physical-room deselection capacity guards count only live OTA bookings and
+unexpired OTA payment holds, using booked room quantities for each stay date
+(check-out excluded). PMS reservations/guests and stale shared DailyInventory
+counters do not prevent removing a room from the OTA pool. Operational room
+status and PMS assignments are preserved. Actual OTA commitments still reject
+an insufficient pool, including when cached daily inventory rows are missing.
+The `room_type_count` branch is unchanged.

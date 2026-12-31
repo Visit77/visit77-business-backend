@@ -2808,7 +2808,8 @@ class OTARoomSelectionView(APIView):
         selected_set = set(selected_ids)
         deselected_set = set(deselected_ids)
         conflicts = []
-        today = timezone.localdate()
+        today = timezone.localtime(timezone.now(), ZoneInfo(hotel.timezone)).date()
+        from booking.ota_selection_commitments import ota_commitments_by_date
         for room_type_id, room_type in affected_room_types.items():
             final_selected_ids = set(PhysicalRoom.objects.filter(
                 room_type_id=room_type_id, is_active=True, ota_enabled=True, ota_sale_open=True,
@@ -2824,22 +2825,26 @@ class OTARoomSelectionView(APIView):
             # Adding rooms never reduces the existing OTA pool capacity.
             if previous_selected_ids.issubset(final_selected_ids):
                 continue
-            for inventory in DailyInventory.objects.select_for_update().filter(
+            # Retain shared inventory locking while deriving commitments from
+            # OTA bookings rather than the combined OTA/PMS cached counters.
+            list(DailyInventory.objects.select_for_update().filter(
                 room_type_id=room_type_id, stay_date__gte=today,
-            ).order_by("stay_date"):
+            ).values_list('pk', flat=True))
+            # DailyInventory is shared with PMS in physical mode. Only actual
+            # live OTA commitments restrict OTA pool enrollment changes.
+            for stay_date, committed in sorted(ota_commitments_by_date(room_type, today).items()):
                 blocked = PhysicalRoomBlock.objects.filter(
                     physical_room_id__in=final_selected_ids,
                     is_active=True,
-                    start_date__lte=inventory.stay_date,
-                    end_date__gte=inventory.stay_date,
+                    start_date__lte=stay_date,
+                    end_date__gte=stay_date,
                 ).values("physical_room_id").distinct().count()
                 capacity = max(len(final_selected_ids) - blocked, 0)
-                committed = inventory.held_rooms + inventory.reserved_rooms
                 if committed > capacity:
                     conflicts.append({
                         "room_type_id": room_type_id,
                         "room_type_name": room_type.name,
-                        "date": str(inventory.stay_date),
+                        "date": str(stay_date),
                         "ota_capacity_after_change": capacity,
                         "committed_rooms": committed,
                     })
