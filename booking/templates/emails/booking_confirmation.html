@@ -152,13 +152,13 @@
                                   style="background-color:#f8fafc;border:1px solid #f1f5f9;border-radius:8px;padding:10px 12px">
                                   <p
                                     style="font-size:11px;line-height:24px;font-weight:700;margin:0 0 4px 0;color:#dc2626;margin-top:0;margin-right:0;margin-bottom:4px;margin-left:0">
-                                    ✕ CHECK-OUT
+                                    {% if is_hourly %}STAY{% else %}✕ CHECK-OUT{% endif %}
                                   </p>
                                   <p
                                     style="font-size:13px;line-height:24px;font-weight:700;color:#0f172a;margin:0;margin-top:0;margin-bottom:0;margin-left:0;margin-right:0">
-                                    {{ check_out_date }}
+                                    {% if is_hourly %}{{ stay_label }}{% else %}{{ check_out_date }}{% endif %}
                                   </p>
-                                  {% if check_out_time %}
+                                  {% if check_out_time and not is_hourly %}
                                     <p
                                       style="font-size:11px;line-height:24px;color:#64748b;margin:0;margin-top:0;margin-bottom:0;margin-left:0;margin-right:0">
                                       {{ check_out_time }}
@@ -236,6 +236,7 @@
                                   {{ room_details }}
                                 </td>
                               </tr>
+                              {% if not is_hourly %}
                               <tr>
                                 <td
                                   style="color:#64748b;padding:6px 0;width:40%;vertical-align:top">
@@ -246,6 +247,7 @@
                                   {{ occupancy }}
                                 </td>
                               </tr>
+                              {% endif %}
                               <tr>
                                 <td
                                   style="color:#64748b;padding:6px 0;width:40%;vertical-align:top">

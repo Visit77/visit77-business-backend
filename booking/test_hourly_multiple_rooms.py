@@ -55,14 +55,14 @@ class HourlyMultipleRoomTests(TestCase):
         data=InvoiceSerializer(invoice).data
         self.assertEqual(len(data['charge_groups']['room_charges']['lines']),2)
         self.assertEqual(data['charge_groups']['room_charges']['lines'][0]['description'],
-                         '2 x Hourly (3) x MMK 30000')
+                         '2 x Hourly (3) x MMK 30,000')
         # Existing invoice metadata also renders compactly without rewriting money.
         line = invoice.lines.filter(metadata__line_type='room').first()
         line.metadata['display_description'] = 'old description with timestamps'
         line.save(update_fields=['metadata'])
         from booking.serializers import InvoiceLineSerializer
         self.assertEqual(InvoiceLineSerializer(line).data['description'],
-                         '2 x Hourly (3) x MMK 30000')
+                         '2 x Hourly (3) x MMK 30,000')
 
         self.assertEqual(data['invoice_details']['room_count'],3)
         self.assertEqual(data['invoice_details']['stay_type'],'hourly')

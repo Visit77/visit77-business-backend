@@ -51,5 +51,4 @@ def room_charge_description(row):
     else:
         label = {'day': 'Day Stay', 'night': 'Night Stay'}[kind]
     quantity = format(Decimal(str(row['quantity'])).normalize(), 'f')
-    price = format(Decimal(str(row['unit_price'])).normalize(), 'f')
-    return f"{quantity} x {label} x {row['currency']} {price}"
+    return f"{quantity} x {label} x {format_money(row['unit_price'], row['currency'])}"

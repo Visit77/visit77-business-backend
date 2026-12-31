@@ -29,7 +29,7 @@ from booking.money_display import format_money as _money
 
 DOCUMENT_FONT = "NotoSansMyanmar"
 DOCUMENT_FONT_BOLD = "NotoSansMyanmar-Bold"
-PDF_RENDER_VERSION = 13
+PDF_RENDER_VERSION = 14
 MYANMAR_TEXT_RE = re.compile(r"[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]")
 
 
@@ -82,6 +82,12 @@ def _charge_display_rows(line, currency):
         from booking.hourly_booking_pricing import room_charge_description
         display_description = room_charge_description(dict(metadata,
             quantity=line.get('quantity', 1), unit_price=line.get('unit_price', 0), currency=currency)) or display_description
+    # Reformat historical display rates without changing saved financial amounts.
+    display_description = re.sub(
+        rf"{re.escape(currency)}\s+(-?\d[\d,]*(?:\.\d+)?)",
+        lambda match: _money(match.group(1).replace(',', ''), currency),
+        display_description,
+    )
     if display_title:
         # Existing invoice snapshots can contain a unit rate rounded by the old
         # formatter. Recover the rate from the exact total for standard rows.
