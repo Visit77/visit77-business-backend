@@ -1,6 +1,7 @@
 from datetime import date
 from types import SimpleNamespace
 
+from django.utils import timezone
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
@@ -12,8 +13,8 @@ class RemittancePackageFilterTests(TestCase):
     def setUp(self):
         self.hotels={package:Hotel.objects.create(core_business_id=100+i,name=package.upper(),package=package)
                      for i,package in enumerate(('free','pms','ota','ota_pms'))}
-        for package,status in (('pms','checked'),('ota','pending')):
-            OTARemittance.objects.create(hotel=self.hotels[package],period_from=date(2026,11,2),period_to=date(2026,11,8),status=status)
+        for package,status in (('pms','checked'),('ota','pending'),('ota_pms','paid')):
+            OTARemittance.objects.create(hotel=self.hotels[package],period_from=date(2026,11,2),period_to=date(2026,11,8),status=status,gross_booking_amount=100,net_remittance_amount=95,paid_at=timezone.now() if status=='paid' else None)
 
     def get(self,**params):
         request=APIRequestFactory().get('/api/v1/superadmin/remittances/',params)

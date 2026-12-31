@@ -54,6 +54,7 @@ class Hotel(models.Model):
         WEEKLY = "weekly", "One time a week"
         TWICE_WEEKLY = "twice_weekly", "Two times a week"
         THREE_TIMES_WEEKLY = "three_times_weekly", "Three times a week"
+        FIVE_TIMES_WEEKLY = "five_times_weekly", "Five times a week (Monday–Friday)"
 
     core_business_id = models.PositiveBigIntegerField(unique=True)
     document_code = models.CharField(max_length=4, unique=True, editable=False)
@@ -62,12 +63,13 @@ class Hotel(models.Model):
     address = models.TextField(blank=True)
     phone = models.TextField(blank=True)
     cover_image_url = models.URLField(max_length=1000, blank=True)
+    hourly_package_sequence = models.PositiveIntegerField(default=0, editable=False)
     base_currency = models.CharField(max_length=3, default="MMK")
     package = models.CharField(max_length=24, choices=Package.choices, default=Package.OTA)
     remittance_payout_option = models.CharField(
         max_length=24,
         choices=RemittancePayoutOption.choices,
-        default=RemittancePayoutOption.THREE_TIMES_WEEKLY,
+        default=RemittancePayoutOption.FIVE_TIMES_WEEKLY,
         db_index=True,
     )
     previous_remittance_payout_option = models.CharField(
@@ -115,7 +117,16 @@ class Hotel(models.Model):
                 raise RuntimeError("Unable to allocate a unique hotel document code.")
             if kwargs.get("update_fields") is not None:
                 kwargs["update_fields"] = set(kwargs["update_fields"]) | {"document_code"}
-        return super().save(*args, **kwargs)
+        with transaction.atomic():
+            created = self._state.adding
+            if not created:
+                current = Hotel.objects.select_for_update().only('hourly_package_sequence').get(pk=self.pk)
+                self.hourly_package_sequence = max(self.hourly_package_sequence, current.hourly_package_sequence)
+            result = super().save(*args, **kwargs)
+            if created:
+                from booking.hourly_packages import seed_default_packages
+                seed_default_packages(self)
+            return result
 
     def has_feature(self, key):
         return bool((self.features or {}).get(key))
@@ -352,7 +363,6 @@ class RoomTypeMealPlan(models.Model):
         if self.is_price_included_in_room_price:
             return Decimal("0")
         return self.meal_plan.foreign_usd_display_price if self.use_hotel_default_price else self.foreign_usd_display_price
-
 
 class PhysicalRoom(models.Model):
     class Status(models.TextChoices):
@@ -845,6 +855,11 @@ class HotelDocumentSequence(models.Model):
         constraints = [models.UniqueConstraint(fields=["hotel", "year", "kind"], name="uniq_hotel_document_year_kind")]
 
 
+class HourlyBookingYearSequence(models.Model):
+    year = models.PositiveSmallIntegerField(primary_key=True)
+    last_value = models.PositiveIntegerField(default=0)
+
+
 class OTABookingYearSequence(models.Model):
     year = models.PositiveSmallIntegerField(primary_key=True)
     last_value = models.PositiveIntegerField(default=0)
@@ -1036,7 +1051,16 @@ class Booking(models.Model):
             if self.source == self.Source.PMS and not self.reservation_code:
                 self.reservation_code = _next_document_number(self.hotel, "RES")
             if not self.booking_code:
-                self.booking_code = _random_booking_code()
+                if self.source == self.Source.HOURLY:
+                    year = _hotel_year(self.hotel)
+                    sequence, _ = HourlyBookingYearSequence.objects.select_for_update().get_or_create(year=year)
+                    sequence.last_value += 1
+                    if sequence.last_value > 999999:
+                        raise ValueError("Hourly booking sequence exhausted for this year.")
+                    sequence.save(update_fields=["last_value"])
+                    self.booking_code = f"V77-HRS-{year % 100:02d}-{sequence.last_value:06d}"
+                else:
+                    self.booking_code = _random_booking_code()
             elif (
                 self.source == self.Source.OTA
                 and self.status == self.Status.CONFIRMED
@@ -1311,6 +1335,7 @@ class Payment(models.Model):
         PENDING = "pending", "Pending"
         PAID = "paid", "Paid"
         FAILED = "failed", "Failed"
+        REVERSED = "reversed", "Reversed"
         REFUNDED = "refunded", "Refunded"
         PARTIALLY_REFUNDED = "partially_refunded", "Partially refunded"
 
@@ -1675,3 +1700,6 @@ class BookingCoupon(models.Model):
 from booking.hourly_models import (HourlyPackage, HourlyPackageRoomType, HourlyRate,
     HourlyRoom, HourlyClosure, HourlyStay, HourlyReservation)
 from booking.hourly_models import HourlyNotification
+from booking.notification_models import BookingNotificationDelivery
+from booking.pms_charge_models import PMSStayCharge, PMSPaymentOperation
+from booking.ota_room_closure_models import OTAPhysicalRoomClosure

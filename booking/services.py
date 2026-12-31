@@ -190,6 +190,8 @@ def ota_sellable_room_count_for_date(room_type, stay_date):
             PhysicalRoom.Status.CLEANING,
         ],
     ).values_list("id", flat=True)
+    from booking.ota_room_closures import closed_room_ids
+    eligible_room_ids = eligible_room_ids.exclude(pk__in=closed_room_ids(room_type.hotel, stay_date, stay_date+timedelta(days=1)))
     blocked_room_ids = PhysicalRoomBlock.objects.filter(
         physical_room_id__in=eligible_room_ids,
         is_active=True,
@@ -889,6 +891,8 @@ def ensure_preference_capacity(room_type, dates, constraints, quantity):
 
 
 def validate_assignment_preferences(booking_room, physical_room):
+    from booking.pms_room_access import require_pms_room
+    require_pms_room(physical_room)
     # Preferences influence ordering only; a non-matching room is valid.
     return
 
@@ -1007,9 +1011,12 @@ def _available_physical_rooms_for_booking_room(booking_room):
         and booking.hotel.package in [Hotel.Package.OTA, Hotel.Package.OTA_PMS]
     ):
         candidates = candidates.filter(ota_enabled=True, ota_sale_open=True)
+        from booking.ota_room_closures import closed_room_ids
+        candidates = candidates.exclude(pk__in=closed_room_ids(booking.hotel, booking.check_in, booking.check_out))
     from booking.hourly_services import overnight_hourly_room_ids
     candidates = candidates.exclude(id__in=overnight_hourly_room_ids(booking.hotel, booking.check_in, booking.check_out))
-    return list(candidates)
+    from booking.pms_room_access import hourly_room_ids
+    return list(candidates.exclude(pk__in=hourly_room_ids()))
 
 
 def auto_assign_physical_rooms_for_booking(booking):
@@ -1557,6 +1564,8 @@ def estimate_booking(data):
         except (RoomType.DoesNotExist, RatePlan.DoesNotExist):
             raise ValidationError({"rooms": "A selected room type or rate plan is unavailable."})
         quantity = requested["quantity"]
+        from booking.ota_room_closures import assert_closure_capacity
+        assert_closure_capacity(room_type, check_in, check_out, quantity, booking_source(data))
         extra_beds = requested.get("extra_beds", 0)
         validate_requested_extra_beds(room_type, extra_beds, quantity)
         validate_extra_bed_settlement(room_type, guest_market, extra_beds)
@@ -1910,6 +1919,8 @@ def create_booking(data, idempotency_key=None):
         except (RoomType.DoesNotExist, RatePlan.DoesNotExist):
             raise ValidationError({"rooms": "A selected room type or rate plan is unavailable."})
         quantity = requested["quantity"]
+        from booking.ota_room_closures import assert_closure_capacity
+        assert_closure_capacity(room_type, check_in, check_out, quantity, source)
         if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
             from booking.hourly_services import assert_overnight_capacity
             assert_overnight_capacity(room_type, check_in, check_out, quantity, source, data.get("_hourly_capacity_exclude_booking_id"))
@@ -2235,7 +2246,7 @@ def _apply_invoice_rounding(invoice):
 def create_invoice(
     booking, invoice_type, lines, tax_total=Decimal("0"), discount_total=Decimal("0"),
     note="", add_to_booking_total=False, charge_scope=None, charge_snapshot=None,
-    apply_config=False,
+    apply_config=False, allow_signed_adjustments=False,
 ):
     charge_scope = charge_scope or Invoice.ChargeScope.PMS
     normalized_lines = []
@@ -2244,12 +2255,13 @@ def create_invoice(
         quantity = Decimal(str(item.get("quantity", 1)))
         unit_price = Decimal(str(item["unit_price"]))
         line_total = quantity * unit_price
-        if quantity <= 0 or unit_price < 0:
+        signed_adjustment = allow_signed_adjustments and quantity == 1 and item.get("metadata", {}).get("line_type") == "adjustment"
+        if quantity <= 0 or (unit_price < 0 and not signed_adjustment):
             raise ValidationError({"lines": "Quantity must be positive and unit price cannot be negative."})
         subtotal += line_total
         normalized_lines.append((item, quantity, unit_price, line_total))
     if apply_config:
-        config = (
+        config = {} if booking.source == Booking.Source.HOURLY else (
             booking.hotel.ota_invoice_charges
             if charge_scope == Invoice.ChargeScope.OTA else booking.hotel.pms_invoice_charges
         )
@@ -2654,7 +2666,7 @@ def _replace_invoice_lines(
         else invoice.charge_snapshot or {"taxes": [], "service_charges": []}
     )
     if apply_config:
-        config = (
+        config = {} if invoice.booking.source == Booking.Source.HOURLY else (
             invoice.booking.hotel.ota_invoice_charges
             if invoice.charge_scope == Invoice.ChargeScope.OTA
             else invoice.booking.hotel.pms_invoice_charges
@@ -3049,6 +3061,8 @@ def restore_booking_hold_for_payment(booking):
 
 @transaction.atomic
 def record_payment(booking, data, auto_assign=True):
+    if data.get('status') == Payment.Status.REVERSED:
+        raise ValidationError({'status': 'Use the PMS invoice reverse-payments endpoint to reverse existing payments.'})
     booking = Booking.objects.select_for_update().get(pk=booking.pk)
     if (
         booking.status in Booking.PAYMENT_PENDING_STATUSES
@@ -3161,6 +3175,8 @@ def _default_rate_plan_for_room_type(room_type, guest_market):
 
 
 def _has_overlapping_room_assignment(physical_room, check_in, check_out, exclude_booking=None):
+    from booking.pms_room_access import require_pms_room
+    require_pms_room(physical_room)
     from booking.hourly_services import overnight_hourly_room_ids
     if physical_room.pk in overnight_hourly_room_ids(physical_room.hotel, check_in, check_out):
         return True
@@ -3239,6 +3255,9 @@ def create_walk_in_booking(data, idempotency_key=None, core_business_id=None, ch
     if len(rooms_by_id) != len(requested_room_ids):
         raise ValidationError({"rooms": "One or more selected physical rooms are unavailable."})
     physical_rooms = [rooms_by_id[room_id] for room_id in requested_room_ids]
+    from booking.pms_room_access import require_pms_room
+    for room in physical_rooms:
+        require_pms_room(room)
     hotel = physical_rooms[0].hotel
     if any(room.hotel_id != hotel.id for room in physical_rooms):
         raise ValidationError({"rooms": "All selected physical rooms must belong to the same hotel."})
@@ -3807,6 +3826,8 @@ def update_reservation_for_check_in(booking, data, *, replace_payment=False):
 @transaction.atomic
 def refund_payment(payment, amount, provider_reference=""):
     payment = Payment.objects.select_for_update().select_related("booking").get(pk=payment.pk)
+    if payment.booking.source == Booking.Source.HOURLY:
+        raise ValidationError('Hourly stay bookings are non-refundable.')
     invoice = Invoice.objects.select_for_update().filter(pk=payment.invoice_id).first() if payment.invoice_id else None
     quote = refund_quote(payment.booking)
     if amount > quote["refundable_remaining"]:

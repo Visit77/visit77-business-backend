@@ -1,4 +1,5 @@
 from io import BytesIO
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -28,7 +29,7 @@ from booking.money_display import format_money as _money
 
 DOCUMENT_FONT = "NotoSansMyanmar"
 DOCUMENT_FONT_BOLD = "NotoSansMyanmar-Bold"
-PDF_RENDER_VERSION = 11
+PDF_RENDER_VERSION = 14
 MYANMAR_TEXT_RE = re.compile(r"[\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff]")
 
 
@@ -77,6 +78,16 @@ def _charge_display_rows(line, currency):
     metadata = line.get("metadata") or {}
     display_title = str(metadata.get("display_title") or "").strip()
     display_description = str(metadata.get("display_description") or "").strip()
+    if metadata.get('rate_type') in {'hourly', 'day', 'night'}:
+        from booking.hourly_booking_pricing import room_charge_description
+        display_description = room_charge_description(dict(metadata,
+            quantity=line.get('quantity', 1), unit_price=line.get('unit_price', 0), currency=currency)) or display_description
+    # Reformat historical display rates without changing saved financial amounts.
+    display_description = re.sub(
+        rf"{re.escape(currency)}\s+(-?\d[\d,]*(?:\.\d+)?)",
+        lambda match: _money(match.group(1).replace(',', ''), currency),
+        display_description,
+    )
     if display_title:
         # Existing invoice snapshots can contain a unit rate rounded by the old
         # formatter. Recover the rate from the exact total for standard rows.
@@ -382,6 +393,25 @@ def _build_document_snapshot(
             "footer_text": "Powered by Visit77" if is_pms else "",
         },
     }
+    if booking.source == booking.Source.HOURLY:
+        stay = booking.hourly_stay
+        local_zone = ZoneInfo(booking.hotel.timezone or "Asia/Yangon")
+        start = stay.start_at.astimezone(local_zone)
+        end = stay.end_at.astimezone(local_zone)
+        selections = stay.rate_snapshot.get("rooms") or [stay.rate_snapshot]
+        label = {"day": "Day Stay", "night": "Night Stay", "hourly": "Hourly Stay"}[stay.rate_snapshot["rate_type"]]
+        snapshot["booking"].update({
+            "check_in": start.date().isoformat(),
+            "check_out": end.date().isoformat(),
+            "start_at": start.isoformat(),
+            "end_at": end.isoformat(),
+            "stay_type": stay.rate_snapshot["rate_type"],
+            "duration_hours": stay.rate_snapshot["duration_hours"],
+            "room_count": stay.quantity,
+            "stay_period_text": f"{label}: {start:%Y-%m-%d %H:%M} - {end:%Y-%m-%d %H:%M}",
+            "rooms": [{"room_type": row.get("room_type_name", stay.room_type.name),
+                       "quantity": row["quantity"], "extra_beds": 0} for row in selections],
+        })
     if payment is not None:
         snapshot["pending_charge_groups"] = _snapshot_json_value(
             pending_charge_groups or {}
@@ -596,7 +626,7 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
         ("Email Address", guest["email"]),
         ("", ""),
         ("Hotel Name", booking["hotel_name"]),
-        ("Stay Period", f"{booking['check_in']} - {booking['check_out']} ({booking['nights']} night(s))"),
+        ("Stay Period", booking.get("stay_period_text") or f"{booking['check_in']} - {booking['check_out']} ({booking['nights']} night(s))"),
         ("Contact Phone", booking.get("hotel_phone", "")),
         ("Email Address", booking.get("hotel_email", "")),
     ]
@@ -633,9 +663,12 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
         room_total = Decimal(invoice["room_charge_total"]) + Decimal(invoice["extra_bed_total"])
     else:
         room_total = Decimal(invoice["room_charge_total"]) + Decimal(invoice["extra_bed_total"])
-    amount_rows.append(("<b>Total Room Charge</b>", f"<b>{_money(room_total, currency)}</b>"))
-    section_ends.append(len(amount_rows))
-    amount_rows.append(("<font color='#2563EB'><b>ADDITIONAL CHARGES</b></font>", ""))
+    service_only = any((line.get("metadata") or {}).get("stay_charge_id") for line in invoice["lines"])
+    if not service_only:
+        amount_rows.append(("<b>Total Room Charge</b>", f"<b>{_money(room_total, currency)}</b>"))
+        section_ends.append(len(amount_rows))
+    charge_heading = "CHARGE DESCRIPTION" if service_only else "ADDITIONAL CHARGES"
+    amount_rows.append((f"<font color='#2563EB'><b>{charge_heading}</b></font>", ""))
     section_title_rows.add(len(amount_rows))
     if additional_lines:
         for line in additional_lines:
@@ -659,7 +692,10 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
         amount_rows.extend([
             ("<b>Total Charges</b>", f"<b>{_money(total_charges, currency)}</b>"),
             ("Discount", f"-{_money(discount_total, currency)}" if discount_total else "0"),
-            ("Adjustment", _money(adjustment_total, currency) if adjustment_total else "0"),
+            ("Adjustment", (
+                ("+" if adjustment_total > 0 else "-") + _money(abs(adjustment_total), currency)
+                if service_only and adjustment_total else _money(adjustment_total, currency) if adjustment_total else "0"
+            )),
         ])
     else:
         # OTA documents have no Total Charges/discount/adjustment section.
@@ -732,19 +768,23 @@ def _render_payment_document_pdf(snapshot, document_title, document_number):
             "<b>Grand Total (Coupon Discount)</b>",
             f"<b>{_money(invoice_total, currency)}</b>",
         ))
+    remaining_balance = Decimal(str(snapshot["remaining_balance"]))
+    paid_total = max(invoice_total - remaining_balance, Decimal("0"))
+    # Labels describe whether any payment has been applied to this document.
+    # Receipt amount_paid is the current payment, while paid_total includes prior payments.
+    has_payment = paid_total > 0 or Decimal(str(snapshot.get("amount_paid") or 0)) > 0
+    balance_label = "Remaining Balance" if has_payment else "Amount Due"
     if document_title == "Invoice":
-        remaining_balance = Decimal(str(snapshot["remaining_balance"]))
-        paid_total = max(invoice_total - remaining_balance, Decimal("0"))
         for row in (
             ("<b>Amount Paid</b>", f"<b>{_money(paid_total, currency)}</b>"),
-            ("<b>Amount Due</b>", f"<b>{_money(remaining_balance, currency)}</b>"),
+            (f"<b>{balance_label}</b>", f"<b>{_money(remaining_balance, currency)}</b>"),
         ):
             centered_label_rows.add(len(amount_rows))
             amount_rows.append(row)
     else:
         for row in (
             ("<b>Amount Paid</b>", f"<b>{_money(snapshot['amount_paid'], currency)}</b>"),
-            ("<b>Amount Due</b>", f"<b>{_money(snapshot['remaining_balance'], currency)}</b>"),
+            (f"<b>{balance_label}</b>", f"<b>{_money(snapshot['remaining_balance'], currency)}</b>"),
         ):
             centered_label_rows.add(len(amount_rows))
             amount_rows.append(row)

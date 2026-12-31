@@ -19,7 +19,7 @@ from django.db.models import Count, Exists, F, Max, OuterRef, Prefetch, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -354,6 +354,8 @@ def _check_in_readiness(booking):
 
 def _require_physical_room_pms_booking(booking):
     """Reject individual-room PMS workflows for count-inventory bookings."""
+    from booking.pms_room_access import require_pms_booking
+    require_pms_booking(booking)
     if booking.inventory_mode != Hotel.InventoryMode.PHYSICAL_ROOM:
         raise ValidationError({
             "inventory_mode": (
@@ -834,7 +836,14 @@ class PublicBookingDetailView(APIView):
         booking = Booking.objects.filter(public_token=public_token).select_related("hotel").prefetch_related("rooms__nights", "guests", "add_ons", "payments").first()
         if not booking:
             raise NotFound("Booking not found.")
-        return success(BookingSerializer(booking, context={"request": request}).data)
+        data = BookingSerializer(booking, context={"request": request}).data
+        if booking.source == Booking.Source.HOURLY:
+            from booking.hourly_services import session_display_fields
+            stay = booking.hourly_stay
+            data.update(session_display_fields(stay.start_at, stay.end_at, booking.hotel))
+            data.update(rate_type=stay.rate_snapshot['rate_type'],
+                        duration_hours=(stay.end_at - stay.start_at).total_seconds() / 3600)
+        return success(data)
 
 
 class PublicReceiptPDFView(APIView):
@@ -886,6 +895,7 @@ class AdminReceiptDetailView(APIView):
                 Payment.Status.PAID,
                 Payment.Status.PARTIALLY_REFUNDED,
                 Payment.Status.REFUNDED,
+                Payment.Status.REVERSED,
             }
         ]
         receipts.sort(
@@ -958,8 +968,8 @@ class AdminReceiptDetailView(APIView):
                 invoice_serializer.receipt_summary(previous_receipt)
                 if previous_receipt else None
             ),
-            "pending_charge_groups": decimalize_charge_snapshot(
-                (payment.receipt_snapshot or {}).get("pending_charge_groups") or {}
+            "pending_charge_groups": invoice_serializer.receipt_pending_charge_groups(
+                payment, previous_receipt
             ),
         })
         return success(data)
@@ -1981,6 +1991,8 @@ class PMSAvailableRoomSearchView(APIView):
             ).first()
             if not current_room:
                 raise ValidationError({"current_room_id": "Current room does not belong to this hotel."})
+            from booking.pms_room_access import require_pms_room
+            require_pms_room(current_room)
             selected_ids.add(current_room.id)
 
         overlapping_ids = RoomAssignment.objects.filter(
@@ -2012,6 +2024,8 @@ class PMSAvailableRoomSearchView(APIView):
         ).exclude(
             id__in=blocked_ids,
         ).select_related("room_type")
+        from booking.pms_room_access import hourly_room_ids
+        rooms = rooms.exclude(pk__in=hourly_room_ids())
         if data["workflow"] == "check_in":
             rooms = rooms.filter(status=PhysicalRoom.Status.VACANT)
 
@@ -2605,17 +2619,68 @@ class OTARoomSelectionView(APIView):
             "room_types": list(grouped.values()),
         }
 
+    @staticmethod
+    def _selection_payload(*args, **kwargs):
+        payload = OTARoomSelectionView._payload(*args, **kwargs)
+        removed = {'room_view', 'room_views', 'room_standard', 'room_standard_id',
+                   'bed_type', 'bed_types', 'beds'}
+        for room_type in payload.get('room_types', []):
+            for room in room_type.get('rooms', []):
+                for key in removed:
+                    room.pop(key, None)
+        return payload
+
+    @staticmethod
+    def _selection_room_type(request, hotel):
+        if 'room_type_id' not in request.query_params:
+            return None
+        room_type_id = serializers.IntegerField(min_value=1).run_validation(request.query_params['room_type_id'])
+        return get_object_or_404(RoomType, pk=room_type_id, hotel=hotel)
+
+    @staticmethod
+    def _selection_rows(request, hotel, room_type):
+        rooms = PhysicalRoom.objects.filter(hotel=hotel, room_type=room_type, is_active=True).order_by(
+            'building', 'floor', 'room_number', 'id')
+        if 'is_selected' in request.query_params:
+            selected = serializers.BooleanField().run_validation(request.query_params['is_selected'])
+            rooms = rooms.filter(ota_enabled=selected)
+        rows = [{'id':room.pk,'core_physical_room_id':room.core_physical_room_id,
+            'room_type_id':room.room_type_id,'room_type_name':room_type.name,
+            'room_number':room.room_number,'building_id':room.core_building_id,'building':room.building,
+            'floor_id':room.core_floor_id,'floor':room.floor,'status':room.status,
+            'is_selected':room.ota_enabled,'ota_enabled':room.ota_enabled,'ota_sale_open':room.ota_sale_open,
+            'can_add_to_ota':not room.ota_enabled} for room in rooms]
+
+        from booking.ota_room_closures import closure_statuses
+        states = closure_statuses(rooms, hotel)
+        for row in rows:
+            row.update(states[row['id']])
+        close = serializers.BooleanField().run_validation(request.query_params.get('close',False))
+        reopen = serializers.BooleanField().run_validation(request.query_params.get('reopen',False))
+        if close and reopen:
+            raise ValidationError('Use close=true or reopen=true, not both.')
+        if close:
+            rows = [row for row in rows if row['is_selected'] and not row['has_close_condition']]
+        if reopen:
+            rows = [row for row in rows if row['is_selected'] and row['has_close_condition']]
+        return rows
+
     def get(self, request):
         query = OTARoomTimelineQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         hotel = self._hotel(request)
+        room_type = self._selection_room_type(request, hotel)
+        if room_type is not None:
+            if hotel.inventory_mode != Hotel.InventoryMode.PHYSICAL_ROOM:
+                raise ValidationError('Physical-room selection requires physical_room inventory mode.')
+            return success(self._selection_rows(request, hotel, room_type))
         if hotel.inventory_mode == Hotel.InventoryMode.ROOM_TYPE_COUNT:
             return success(self._ota_only_payload(
                 hotel,
                 timeline_status=query.validated_data["timeline_status"],
                 request=request,
             ))
-        return success(self._payload(
+        return success(self._selection_payload(
             hotel,
             timeline_status=query.validated_data["timeline_status"],
             request=request,
@@ -2662,11 +2727,15 @@ class OTARoomSelectionView(APIView):
                 )
         if inventory_mode == Hotel.InventoryMode.ROOM_TYPE_COUNT:
             return success(self._ota_only_payload(hotel, request=request))
-        return success(self._payload(hotel, request=request, require_price_setup=True))
+        return success(self._selection_payload(hotel, request=request, require_price_setup=True))
 
     @transaction.atomic
     def put(self, request):
         hotel = self._hotel(request)
+        Hotel.objects.select_for_update().get(pk=hotel.pk)
+        selected_room_type = self._selection_room_type(request, hotel)
+        if selected_room_type is not None and hotel.inventory_mode != Hotel.InventoryMode.PHYSICAL_ROOM:
+            raise ValidationError('Physical-room selection requires physical_room inventory mode.')
         if hotel.inventory_mode == Hotel.InventoryMode.ROOM_TYPE_COUNT:
             serializer = OTAInventoryUpdateSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
@@ -2734,15 +2803,19 @@ class OTARoomSelectionView(APIView):
                 "room_ids": f"Rooms are inactive, missing, or belong to another business: {sorted(requested_ids - found_ids)}."
             })
 
+        if selected_room_type is not None and any(room.room_type_id != selected_room_type.pk for room in rooms):
+            raise ValidationError({'room_ids':'All room IDs must belong to the selected room type.'})
         affected_room_types = {room.room_type_id: room.room_type for room in rooms}
         selected_set = set(selected_ids)
         deselected_set = set(deselected_ids)
         conflicts = []
-        today = timezone.localdate()
+        today = timezone.localtime(timezone.now(), ZoneInfo(hotel.timezone)).date()
+        from booking.ota_selection_commitments import ota_commitments_by_date
         for room_type_id, room_type in affected_room_types.items():
             final_selected_ids = set(PhysicalRoom.objects.filter(
                 room_type_id=room_type_id, is_active=True, ota_enabled=True, ota_sale_open=True,
             ).values_list("id", flat=True))
+            previous_selected_ids = set(final_selected_ids)
             final_selected_ids.update(
                 room.id for room in rooms
                 if room.room_type_id == room_type_id
@@ -2750,22 +2823,29 @@ class OTARoomSelectionView(APIView):
                 and (room.ota_sale_open or not room.ota_enabled)
             )
             final_selected_ids.difference_update(room.id for room in rooms if room.room_type_id == room_type_id and room.id in deselected_set)
-            for inventory in DailyInventory.objects.select_for_update().filter(
+            # Adding rooms never reduces the existing OTA pool capacity.
+            if previous_selected_ids.issubset(final_selected_ids):
+                continue
+            # Retain shared inventory locking while deriving commitments from
+            # OTA bookings rather than the combined OTA/PMS cached counters.
+            list(DailyInventory.objects.select_for_update().filter(
                 room_type_id=room_type_id, stay_date__gte=today,
-            ).order_by("stay_date"):
+            ).values_list('pk', flat=True))
+            # DailyInventory is shared with PMS in physical mode. Only actual
+            # live OTA commitments restrict OTA pool enrollment changes.
+            for stay_date, committed in sorted(ota_commitments_by_date(room_type, today).items()):
                 blocked = PhysicalRoomBlock.objects.filter(
                     physical_room_id__in=final_selected_ids,
                     is_active=True,
-                    start_date__lte=inventory.stay_date,
-                    end_date__gte=inventory.stay_date,
+                    start_date__lte=stay_date,
+                    end_date__gte=stay_date,
                 ).values("physical_room_id").distinct().count()
                 capacity = max(len(final_selected_ids) - blocked, 0)
-                committed = inventory.held_rooms + inventory.reserved_rooms
                 if committed > capacity:
                     conflicts.append({
                         "room_type_id": room_type_id,
                         "room_type_name": room_type.name,
-                        "date": str(inventory.stay_date),
+                        "date": str(stay_date),
                         "ota_capacity_after_change": capacity,
                         "committed_rooms": committed,
                     })
@@ -2778,7 +2858,10 @@ class OTARoomSelectionView(APIView):
         previous_states = {room.id: room.ota_enabled for room in rooms}
         newly_selected_ids = [room.id for room in rooms if room.id in selected_set and not room.ota_enabled]
         PhysicalRoom.objects.filter(id__in=selected_set).update(ota_enabled=True)
-        PhysicalRoom.objects.filter(id__in=newly_selected_ids).update(ota_sale_open=True)
+        from booking.models import OTAPhysicalRoomClosure
+        pending_closures = OTAPhysicalRoomClosure.objects.filter(is_active=True).filter(
+            Q(end_at__isnull=True) | Q(end_at__gt=timezone.now())).values_list('physical_room_id',flat=True)
+        PhysicalRoom.objects.filter(id__in=newly_selected_ids).exclude(pk__in=pending_closures).update(ota_sale_open=True)
         PhysicalRoom.objects.filter(id__in=deselected_set).update(ota_enabled=False)
         actor_id = _core_user_id(request)
         PhysicalRoomActionHistory.objects.bulk_create([
@@ -2799,7 +2882,9 @@ class OTARoomSelectionView(APIView):
         ])
         for room_type in affected_room_types.values():
             ensure_daily_inventory_for_room_type(room_type)
-        return success(self._payload(hotel, request=request, require_price_setup=True))
+        if selected_room_type is not None:
+            return success(self._selection_rows(request, hotel, selected_room_type))
+        return success(self._selection_payload(hotel, request=request, require_price_setup=True))
 
 
 class OTARoomHistoryView(APIView):
@@ -3219,6 +3304,8 @@ class OTARoomSaleStatusView(APIView):
     @transaction.atomic
     def post(self, request, physical_room_id):
         hotel = OTARoomSelectionView._hotel(request)
+        if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
+            Hotel.objects.select_for_update().get(pk=hotel.pk)
         serializer = OTARoomSaleStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         room = PhysicalRoom.objects.select_for_update().select_related("room_type").filter(
@@ -3233,6 +3320,18 @@ class OTARoomSaleStatusView(APIView):
 
         action = serializer.validated_data["action"]
         should_open = action == "open"
+        conditions = None
+        if hotel.inventory_mode == Hotel.InventoryMode.PHYSICAL_ROOM:
+            from booking.models import OTAPhysicalRoomClosure
+            now = timezone.now()
+            conditions = OTAPhysicalRoomClosure.objects.filter(physical_room=room,is_active=True)
+            conditions.filter(end_at__lte=now).update(is_active=False)
+            if should_open:
+                cancelled = conditions.update(is_active=False)
+                if cancelled:
+                    ensure_daily_inventory_for_room_type(room.room_type)
+            elif conditions.filter(end_at__isnull=False).exists():
+                raise ValidationError('A room can have only one close condition. Reopen it first.')
         if room.ota_sale_open == should_open:
             return success(OTARoomSelectionView._payload(
                 hotel, request=request,
@@ -3305,6 +3404,8 @@ class OTARoomSaleStatusView(APIView):
         previous = room.ota_sale_open
         room.ota_sale_open = should_open
         room.save(update_fields=["ota_sale_open"])
+        if conditions is not None and not should_open and not conditions.exists():
+            OTAPhysicalRoomClosure.objects.create(physical_room=room,start_at=now,note=serializer.validated_data.get('note',''))
         _record_room_history(
             room,
             (
@@ -3344,13 +3445,37 @@ class RoomBoardView(APIView):
             raise NotFound("Hotel is not synced in the booking engine.")
 
         target_date = data.get("date") or timezone.localdate()
-        rooms = PhysicalRoom.objects.filter(hotel=hotel, is_active=True).select_related("room_type").prefetch_related(
+        payload = self.build_board(hotel, target_date, data)
+        compact_rooms = {room["id"]: self.compact_room(room) for room in payload["rooms"]}
+        payload["rooms"] = list(compact_rooms.values())
+        for floor in payload["floors"]:
+            floor["rooms"] = [compact_rooms[room["id"]] for room in floor["rooms"]]
+        return success(payload)
+
+    @staticmethod
+    def compact_room(room):
+        fields = ("id", "core_physical_room_id", "building_id", "floor_id",
+                  "room_number", "building", "is_hourly", "timeline", "timeline_text",
+                  "next_reservations", "room_type", "assignment", "current_booking",
+                  "operational_status", "display_status")
+        data = {field: room[field] for field in fields}
+        data["room_type"] = {field: room["room_type"][field]
+                             for field in ("id", "core_room_type_id", "name")}
+        return data
+
+    def build_board(self, hotel, target_date, data, *, room_id=None):
+        """Shared board projection; a detail request evaluates only its scoped room."""
+        rooms = PhysicalRoom.objects.filter(hotel=hotel).select_related("room_type", "hourly_config").prefetch_related(
             Prefetch(
                 "room_type__rate_plans",
                 queryset=RatePlan.objects.filter(is_active=True).order_by("-is_default", "guest_market", "id"),
                 to_attr="room_board_rate_plans",
             )
         )
+        if room_id is None:
+            rooms = rooms.filter(is_active=True).exclude(hourly_config__is_active=True)
+        else:
+            rooms = rooms.filter(pk=room_id)
         if data.get("building_id"):
             rooms = rooms.filter(core_building_id=data["building_id"])
         elif data.get("building"):
@@ -3376,6 +3501,8 @@ class RoomBoardView(APIView):
         ).order_by("-created_at", "-id"):
             latest_status_events.setdefault((event.physical_room_id, event.action), event)
 
+        # PMS reservations always use physical assignments, independently of
+        # the hotel's OTA inventory mode (including after a mode change).
         active_assignments = RoomAssignment.objects.filter(
             Q(booking_room__booking__inventory_mode=hotel.inventory_mode)
             | Q(booking_room__booking__source=Booking.Source.PMS),
@@ -3638,7 +3765,7 @@ class RoomBoardView(APIView):
                     "preference_snapshot": booking_room.preference_snapshot,
                 })
 
-        return success({
+        return {
             "date": target_date,
             "hotel": PublicHotelSerializer(hotel).data,
             "summary": {
@@ -3651,9 +3778,11 @@ class RoomBoardView(APIView):
             "floors": list(floors.values()),
             "rooms": room_rows,
             "unassigned": unassigned,
-        })
+        }
 
     def serialize_physical_room_details(self, room):
+        from booking.pms_room_access import is_hourly_room
+        hourly = is_hourly_room(room)
         snapshot = room.core_snapshot or {}
         room_type_snapshot = snapshot.get("room_type") or {}
         beds = snapshot.get("beds") or []
@@ -3673,6 +3802,8 @@ class RoomBoardView(APIView):
             else snapshot.get("extra_bed_count", 0)
         )
         return {
+            "is_hourly": hourly,
+            "pms_actions_allowed": not hourly,
             "room_standard": room_standard,
             "room_standard_id": (
                 room_standard.get("id") if isinstance(room_standard, dict) else None
@@ -4196,6 +4327,7 @@ class OTAHotelNotificationView(APIView):
         queryset = OTABookingNotification.objects.filter(
             hotel=hotel,
             is_deleted=False,
+            event_type=OTABookingNotification.EventType.NEW,
             booking__status__in=[
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,
@@ -4885,101 +5017,27 @@ class PhysicalRoomViewSet(AdminModelViewSet):
         room = self.get_object()
         query = RoomBoardQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
+        requested_business_id = query.validated_data.get("core_business_id")
+        if requested_business_id and requested_business_id != room.hotel.core_business_id:
+            raise ValidationError("core_business_id does not match this room's business.")
         target_date = query.validated_data.get("date") or timezone.localdate()
-        assignment = RoomAssignment.objects.filter(
-            physical_room=room,
-            released_at__isnull=True,
-            booking_room__booking__status__in=[Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN],
-            booking_room__booking__check_in__lte=target_date,
-            booking_room__booking__check_out__gt=target_date,
-        ).select_related(
-            "booking_room__room_type",
-            "booking_room__rate_plan",
-            "booking_room__meal_plan_link",
-            "booking_room__meal_plan_link__meal_plan",
-            "booking_room__booking",
-        ).prefetch_related(
-            "booking_room__nights",
-            "booking_room__booking__payments",
-            "booking_room__booking__guests__identity_documents",
-        ).order_by("assigned_at", "id").first()
-        checked_in_assignment = RoomAssignment.objects.filter(
-            physical_room=room,
-            released_at__isnull=True,
-            booking_room__booking__status=Booking.Status.CHECKED_IN,
-        ).select_related(
-            "booking_room__room_type", "booking_room__rate_plan",
-            "booking_room__meal_plan_link", "booking_room__meal_plan_link__meal_plan",
-            "booking_room__booking",
-        ).prefetch_related(
-            "booking_room__nights", "booking_room__booking__payments",
-            "booking_room__booking__guests__identity_documents",
-        ).order_by("assigned_at", "id").first()
-        if checked_in_assignment:
-            assignment = checked_in_assignment
-
-        next_assignments = list(RoomAssignment.objects.filter(
-            physical_room=room,
-            released_at__isnull=True,
-            booking_room__booking__status=Booking.Status.CONFIRMED,
-            booking_room__booking__check_in__gte=target_date,
-        ).select_related(
-            "booking_room__room_type", "booking_room__rate_plan", "booking_room__booking",
-        ).prefetch_related(
-            "booking_room__nights",
-            "booking_room__booking__rooms",
-            "booking_room__booking__guests",
-            "booking_room__booking__payments",
-            "booking_room__booking__invoices",
-        ).order_by(
-            "booking_room__booking__check_in", "assigned_at", "id",
-        ))
-
-        active_block = PhysicalRoomBlock.objects.filter(
-            physical_room=room,
-            is_active=True,
-            start_date__lte=target_date,
-            end_date__gte=target_date,
-        ).order_by("start_date", "id").first()
-        upcoming_blocks = list(PhysicalRoomBlock.objects.filter(
-            physical_room=room,
-            is_active=True,
-            start_date__gt=target_date,
-        ).order_by("start_date", "end_date", "id"))
-
-        if room.status == PhysicalRoom.Status.OUT_OF_SERVICE:
-            display_status = "out_of_service"
-        elif assignment and assignment.booking_room.booking.status == Booking.Status.CHECKED_IN:
-            display_status = "occupied"
-        elif active_block:
-            display_status = "blocked"
-        elif room.status == PhysicalRoom.Status.CLEANING:
-            display_status = "cleaning"
-        elif assignment:
-            display_status = "reserved"
-        elif room.status == PhysicalRoom.Status.OCCUPIED:
-            display_status = "occupied"
-        else:
-            display_status = "available"
-
         board = RoomBoardView()
+        row = board.build_board(room.hotel, target_date, {}, room_id=room.pk)["rooms"][0]
+        current_booking = row["current_booking"]
+        if current_booking is not None:
+            invoices = Invoice.objects.filter(booking_id=row["booking_id"]).select_related(
+                "booking__hotel",
+            ).prefetch_related("lines", "receipts")
+            current_booking["invoices"] = InvoiceSerializer(
+                invoices, many=True, context={"request": request},
+            ).data
+        if current_booking is not None and current_booking.get("source") != Booking.Source.HOURLY:
+            from booking.pms_charges import payment_section
+            booking = Booking.objects.get(pk=row["booking_id"])
+            current_booking["payment_section"] = payment_section(booking, request)
         data = PhysicalRoomSerializer(room, context={"request": request}).data
-        data.update({
-            "date": target_date,
-            **board.serialize_physical_room_details(room),
-            "display_status": display_status,
-            "status_note": room.note,
-            "oos_note": room.note if room.status == PhysicalRoom.Status.OUT_OF_SERVICE else None,
-            "block": PhysicalRoomBlockSerializer(active_block).data if active_block else None,
-            **board.serialize_room_block_state(
-                target_date=target_date,
-                current_block=active_block,
-                upcoming_blocks=upcoming_blocks,
-            ),
-            "room_type": board.serialize_room_board_room_type(room.room_type),
-            "next_reservations": board.serialize_next_reservations(next_assignments),
-            "current_booking": board.serialize_room_board_current_booking(assignment) if assignment else None,
-        })
+        data.update(row)
+        data["date"] = target_date
         return success(data)
 
 
@@ -5022,6 +5080,8 @@ class PhysicalRoomBlockViewSet(AdminModelViewSet):
 
     def perform_destroy(self, instance):
         room = instance.physical_room
+        from booking.pms_room_access import require_pms_room
+        require_pms_room(room)
         _record_room_history(
             room,
             PhysicalRoomActionHistory.Action.UNBLOCKED,
@@ -5041,6 +5101,8 @@ class PhysicalRoomBlockViewSet(AdminModelViewSet):
             "physical_room__hotel",
             "physical_room__room_type",
         ).get(pk=self.get_object().pk)
+        from booking.pms_room_access import require_pms_room
+        require_pms_room(block.physical_room)
         if block.is_active:
             block.is_active = False
             block.save(update_fields=["is_active", "updated_at"])
@@ -5938,6 +6000,13 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
     business_scoped = True
     business_lookup = "hotel__core_business_id"
 
+    def get_object(self):
+        booking = super().get_object()
+        if self.request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            from booking.pms_room_access import require_pms_booking
+            require_pms_booking(booking)
+        return booking
+
     def get_serializer_class(self):
         if self.action == "retrieve":
             return BookingDetailSerializer
@@ -5989,13 +6058,18 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
     @action(detail=True, methods=["get"], url_path="stay-bill")
     def stay_bill(self, request, pk=None):
         booking = self.get_object()
+        from booking.pms_charges import payment_section, charge_data
+        section = payment_section(booking, request)
         return success({
             "booking_id": str(booking.id),
             "booking_code": booking.booking_code,
             "booking_reference": booking.reference,
             "stay_status": booking.status,
             "currency": booking.currency,
-            "invoices": InvoiceSerializer(booking.invoices.all(), many=True).data,
+            "invoices": InvoiceSerializer(booking.invoices.all(), many=True, context={"request": request}).data,
+            "unbilled_charges": [charge_data(c) for c in booking.stay_charges.filter(status="unbilled")],
+            "payment_section": section,
+            **{key: section[key] for key in ("unbilled_total", "invoice_balance_total", "outstanding_balance", "can_check_out")},
         })
 
     @action(detail=True, methods=["post"], url_path="invoices")
@@ -6347,16 +6421,22 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         return redirect(document.file.url)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def payment(self, request, pk=None):
-        booking = self.get_object()
+        booking = Booking.objects.select_for_update().get(pk=self.get_object().pk)
         serializer = PaymentCreateSerializer(data=request.data, context={"booking": booking})
-        serializer.is_valid(raise_exception=True)
-        payment = record_payment(booking, serializer.validated_data)
-        return success(
-            PaymentSerializer(payment).data,
-            status_code=status.HTTP_201_CREATED,
-            status=status.HTTP_201_CREATED,
-        )
+        # Replay must be checked before validation of the now-lower invoice balance.
+        key = request.headers.get("Idempotency-Key")
+        def pay():
+            serializer.is_valid(raise_exception=True)
+            payment = record_payment(booking, serializer.validated_data)
+            return PaymentSerializer(payment, context={"request": request}).data
+        if key:
+            from booking.pms_charge_views import idempotent_operation
+            result = idempotent_operation(booking, key, {"operation": "payment", "body": request.data}, pay)
+        else:
+            result = pay()
+        return success(result, status_code=status.HTTP_201_CREATED, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
@@ -6644,6 +6724,8 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         booking = Booking.objects.select_for_update().get(pk=self.get_object().pk)
         if booking.status != Booking.Status.CHECKED_IN:
             raise ValidationError("Only a checked-in booking can check out.")
+        from booking.pms_charges import require_no_unbilled_charges
+        require_no_unbilled_charges(booking)
         outstanding = self._outstanding_invoices(booking)
         if outstanding:
             raise ValidationError({
@@ -6694,6 +6776,8 @@ class BookingViewSet(BusinessScopedQuerysetMixin, FormattedResponseMixin, mixins
         booking = Booking.objects.select_for_update().get(pk=self.get_object().pk)
         if booking.status != Booking.Status.CHECKED_IN:
             raise ValidationError("Only a checked-in booking can check out a room.")
+        from booking.pms_charges import require_no_unbilled_charges
+        require_no_unbilled_charges(booking)
         outstanding = self._outstanding_invoices(booking)
         if outstanding:
             raise ValidationError({

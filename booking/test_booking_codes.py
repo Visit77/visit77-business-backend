@@ -141,6 +141,43 @@ class BookingCodeTests(TestCase):
             quantity=1,
         )
 
+    @patch("booking.models._hotel_year", return_value=2026)
+    def test_hourly_code_sequence_is_global_and_stable(self, year_mock):
+        other = Hotel.objects.create(core_business_id=987654399, name="Other")
+        def create(hotel, reference):
+            return Booking.objects.create(hotel=hotel, reference=reference, source="hourly",
+                check_in=date(2026, 9, 1), check_out=date(2026, 9, 2),
+                contact_name="Guest", contact_phone="09123456789")
+        first = create(self.hotel, "HRS-1")
+        second = create(other, "HRS-2")
+        self.assertEqual(first.booking_code, "V77-HRS-26-000001")
+        self.assertEqual(second.booking_code, "V77-HRS-26-000002")
+        first.contact_name = "Updated"
+        first.save(update_fields=["contact_name"])
+        first.refresh_from_db()
+        self.assertEqual(first.booking_code, "V77-HRS-26-000001")
+        year_mock.return_value = 2027
+        self.assertEqual(create(self.hotel, "HRS-3").booking_code, "V77-HRS-27-000001")
+
+    def test_balance_label_for_unpaid_partial_and_fully_paid_documents(self):
+        booking = self.create_booking("BALANCE-LABEL")
+        invoice = Invoice.objects.create(booking=booking, currency="MMK", subtotal=100, total=100)
+        snapshot = build_invoice_snapshot(invoice)
+        for paid, remaining, label in [(0,100,"Amount Due"),(40,60,"Remaining Balance"),(100,0,"Remaining Balance")]:
+            case = deepcopy(snapshot)
+            case["amount_paid"] = str(paid)
+            case["remaining_balance"] = str(remaining)
+            for render in (render_invoice_pdf, render_receipt_pdf):
+                with self.subTest(paid=paid,document=render.__name__):
+                    text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(render(case))).pages)
+                    self.assertIn(label,text)
+                    self.assertNotIn("Amount Due" if paid else "Remaining Balance",text)
+        # A receipt must still say Remaining Balance when earlier payments exist.
+        snapshot["amount_paid"] = "0"
+        snapshot["remaining_balance"] = "60"
+        text = "\n".join(page.extract_text() for page in PdfReader(BytesIO(render_receipt_pdf(snapshot))).pages)
+        self.assertIn("Remaining Balance",text)
+
     def test_code_is_allocated_and_serialized(self):
         booking = self.create_booking("TEST-CODE-1")
 
@@ -488,7 +525,7 @@ class BookingCodeTests(TestCase):
             self.assertNotIn("Booking ID", pdf_text)
             self.assertNotIn("Payment Status", pdf_text)
             self.assertIn("Amount Paid", pdf_text)
-            self.assertIn("Amount Due", pdf_text)
+            self.assertIn("Remaining Balance", pdf_text)
 
         myanmar_snapshot = deepcopy(payment.receipt_snapshot)
         myanmar_snapshot["issuer"]["name"] = "မြန်မာ ဟိုတယ်"
@@ -649,7 +686,7 @@ class BookingCodeTests(TestCase):
             )
             labels = (
                 "Total Room Charge", "ADDITIONAL CHARGES", "Subtotal",
-                "Grand Total", "Amount Paid", "Amount Due",
+                "Grand Total", "Amount Paid", "Remaining Balance",
             )
             positions = [text.index(label) for label in labels]
             self.assertEqual(positions, sorted(positions))
@@ -885,6 +922,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_confirmation_sms_uses_booking_code(self, send_sms_mock):
         booking = self.create_booking("INTERNAL-SMS-REFERENCE")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.add_confirmation_rooms(booking)
         Guest.objects.create(
             booking=booking,
@@ -903,6 +941,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_confirmation_sms_prefers_booking_contact_phone(self, send_sms_mock):
         booking = self.create_booking("CONTACT-PHONE-PRIORITY")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         booking.contact_phone = "09999999999"
         booking.save(update_fields=["contact_phone"])
         Guest.objects.create(
@@ -937,6 +976,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.email.EmailMultiAlternatives")
     def test_ota_confirmation_also_emails_hotel_verification_contact(self, email_class_mock):
         booking = self.create_booking("OTA-HOTEL-EMAIL")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_email": "hotel-bookings@example.com",
         }
@@ -963,6 +1003,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.email.EmailMultiAlternatives")
     def test_ota_guest_and_hotel_email_can_run_as_independent_tasks(self, email_class_mock):
         booking = self.create_booking("OTA-SPLIT-EMAIL")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_email": "hotel-bookings@example.com",
         }
@@ -984,6 +1025,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_ota_confirmation_also_texts_hotel_verification_contact(self, send_sms_mock):
         booking = self.create_booking("OTA-HOTEL-SMS")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_phone_number": "+959333333333",
         }
@@ -1005,6 +1047,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_ota_guest_and_hotel_sms_can_run_as_independent_tasks(self, send_sms_mock):
         booking = self.create_booking("OTA-SPLIT-SMS")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         self.hotel.core_snapshot = {
             "booking_notification_phone_number": "+95 9 333-333-333",
         }
@@ -1031,6 +1074,7 @@ class BookingCodeTests(TestCase):
     @patch("booking.booking_services.sms.send_custom_sms")
     def test_permanently_rejected_sms_is_not_raised_for_retry(self, send_sms_mock):
         booking = self.create_booking("OTA-INVALID-SMS")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
         Guest.objects.create(
             booking=booking,
             name="Invalid SMS Guest",
@@ -1061,21 +1105,24 @@ class BookingCodeTests(TestCase):
             type("Result", (), {"id": "hotel-sms-task"})(),
         ]
 
-        result = queue_booking_confirmation_notifications("booking-id")
+        booking = self.create_booking("DISPATCH-NOTI")
+        Booking.objects.filter(pk=booking.pk).update(status=Booking.Status.CONFIRMED)
+        with patch("booking.tasks.create_and_queue_ota_booking_notification", return_value={}):
+            result = queue_booking_confirmation_notifications(str(booking.pk))
 
         self.assertEqual(
             email_delay.call_args_list,
             [
-                call("booking-id", "guest"),
-                call("booking-id", "hotel"),
-                call("booking-id", "visit77"),
+                call(str(booking.pk), "guest"),
+                call(str(booking.pk), "hotel"),
+                call(str(booking.pk), "visit77"),
             ],
         )
         self.assertEqual(
             sms_delay.call_args_list,
             [
-                call("booking-id", "guest"),
-                call("booking-id", "hotel"),
+                call(str(booking.pk), "guest"),
+                call(str(booking.pk), "hotel"),
             ],
         )
         self.assertEqual(result["guest_email_task_id"], "guest-email-task")

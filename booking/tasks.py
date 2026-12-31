@@ -11,7 +11,6 @@ from booking.models import Booking, Hotel, OTABookingNotification
 from booking.booking_services.email import send_booking_confirmation_email
 from booking.booking_services.sms import (
     PermanentSMSDeliveryError,
-    SMS_RETRYABLE_EXCEPTIONS,
 )
 from booking.integrations.core import CoreClient
 from booking.remittance_services import (
@@ -66,40 +65,31 @@ def _hotel_booking_notification_contact(booking, field):
 
 
 def queue_booking_confirmation_notifications(booking_id):
-    """Publish independent guest/hotel email and SMS jobs."""
-    ota_notification_result = create_and_queue_ota_booking_notification(
-        booking_id, "new"
-    )
-    guest_email_result = send_booking_confirmation_email_task.delay(
-        booking_id, "guest"
-    )
-    hotel_email_result = send_booking_confirmation_email_task.delay(
-        booking_id, "hotel"
-    )
-    visit77_email_result = send_booking_confirmation_email_task.delay(
-        booking_id, "visit77"
-    )
-    guest_sms_result = send_booking_confirmation_sms_task.delay(booking_id, "guest")
-    hotel_sms_result = send_booking_confirmation_sms_task.delay(booking_id, "hotel")
-    logger.info(
-        "Queued booking confirmation notifications for booking %s: "
-        "guest_email_task_id=%s hotel_email_task_id=%s visit77_email_task_id=%s "
-        "guest_sms_task_id=%s hotel_sms_task_id=%s",
-        booking_id,
-        guest_email_result.id,
-        hotel_email_result.id,
-        visit77_email_result.id,
-        guest_sms_result.id,
-        hotel_sms_result.id,
-    )
-    return {
-        "guest_email_task_id": guest_email_result.id,
-        "hotel_email_task_id": hotel_email_result.id,
-        "visit77_email_task_id": visit77_email_result.id,
-        "guest_sms_task_id": guest_sms_result.id,
-        "hotel_sms_task_id": hotel_sms_result.id,
-        "ota_notification": ota_notification_result,
-    }
+    """Persist intent first; a skipped queue publication is recovered by Beat."""
+    from booking.notification_delivery import ensure_confirmation_jobs
+    booking = Booking.objects.get(pk=booking_id)
+    ensure_confirmation_jobs(booking)
+    try:
+        ota_result = create_and_queue_ota_booking_notification(booking_id, "new")
+    except Exception:
+        logger.warning('Could not queue OTA push for booking %s', booking.pk)
+        ota_result = {"queued": False}
+    result = {"ota_notification": ota_result}
+    for channel, role, task in (
+        ('email', 'guest', send_booking_confirmation_email_task),
+        ('email', 'hotel', send_booking_confirmation_email_task),
+        ('email', 'visit77', send_booking_confirmation_email_task),
+        ('sms', 'guest', send_booking_confirmation_sms_task),
+        ('sms', 'hotel', send_booking_confirmation_sms_task),
+    ):
+        try:
+            queued = task.delay(booking_id, role)
+            task_id = queued.id
+        except Exception:
+            logger.warning('Could not queue %s %s for booking %s; pending for Beat', channel, role, booking.pk)
+            task_id = None
+        result[f'{role}_{channel}_task_id'] = task_id
+    return result
 
 
 def create_and_queue_ota_booking_notification(booking_id, event_type="new"):
@@ -110,6 +100,10 @@ def create_and_queue_ota_booking_notification(booking_id, event_type="new"):
     ).get(id=booking_id)
     if booking.source != Booking.Source.OTA:
         return {"skipped": True, "reason": "not_ota"}
+    if event_type != 'new' or booking.status not in {
+        Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT,
+    }:
+        return {'skipped': True, 'reason': 'confirmation_notifications_only'}
     rooms = list(booking.rooms.all())
     payload = {
         "booking_id": str(booking.id),
@@ -164,6 +158,11 @@ def send_ota_booking_push_task(notification_id):
         "hotel", "booking"
     ).get(id=notification_id)
     booking = notification.booking
+    if notification.event_type != 'new' or booking.status not in {
+        Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT,
+    }:
+        return {'notification_id': notification.id, 'skipped': True,
+                'reason': 'confirmation_notifications_only'}
     try:
         delivery = CoreClient().post(
             f"booking-integrations/businesses/{booking.hotel.core_business_id}/ota-notifications/",
@@ -217,15 +216,7 @@ def generate_weekly_ota_remittances_task():
 
 
 
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_backoff_max=300,
-    retry_jitter=True,
-    max_retries=3,
-)
-def send_booking_confirmation_email_task(self, booking_id, recipient_type="all"):
+def _send_booking_confirmation_email(booking_id, recipient_type="all"):
     booking = (
         Booking.objects
         .select_related("hotel")
@@ -256,7 +247,7 @@ def send_booking_confirmation_email_task(self, booking_id, recipient_type="all")
     }
     if (
         recipient_type in {"all", "hotel"}
-        and booking.source == Booking.Source.OTA
+        and booking.source in {Booking.Source.OTA, Booking.Source.HOURLY}
         and hotel_email
         and hotel_email.lower() not in guest_emails
     ):
@@ -288,17 +279,10 @@ def send_booking_confirmation_email_task(self, booking_id, recipient_type="all")
 
     return bool(guest_sent or hotel_sent or visit77_sent)
 
-@shared_task(
-    autoretry_for=SMS_RETRYABLE_EXCEPTIONS,
-    retry_backoff=True,
-    retry_backoff_max=300,
-    retry_jitter=True,
-    max_retries=3,
-)
-def send_booking_confirmation_sms_task(booking_id, recipient_type="all"):
+def _send_booking_confirmation_sms(booking_id, recipient_type="all"):
     from booking.models import Booking
     from booking.booking_services.email import booking_room_summary
-    from booking.booking_services.sms import send_custom_sms
+    from booking.booking_services.sms import send_custom_sms, normalize_sms_phone_number
 
     booking = (
         Booking.objects
@@ -317,7 +301,7 @@ def send_booking_confirmation_sms_task(booking_id, recipient_type="all"):
     if not primary_guest:
         primary_guest = booking.guests.order_by("id").first()
 
-    guest_name = primary_guest.name or booking.contact_name
+    guest_name = (primary_guest.name if primary_guest else "") or booking.contact_name
     phone_no = booking.contact_phone or (
         primary_guest.phone if primary_guest else ""
     )
@@ -329,12 +313,15 @@ def send_booking_confirmation_sms_task(booking_id, recipient_type="all"):
     room_summary = booking_room_summary(booking)
     room_section = f"{room_summary}\n" if room_summary else ""
 
+    from booking.booking_services.stay_display import hourly_confirmation_details
+    hourly = hourly_confirmation_details(booking)
+    timing = (f"Check-in: {hourly['check_in']}\nStay: {hourly['stay_text']}\n" if hourly
+              else f"Check-in: {booking.check_in:%d %b %Y}\nCheck-out: {booking.check_out:%d %b %Y}\n")
     message = (
         f"Your VISIT 77 booking is confirmed.\n"
         f"Booking ID: {booking.booking_code}\n"
         f"Hotel: {booking.hotel.name}\n"
-        f"Check-in: {booking.check_in:%d %b %Y}\n"
-        f"Check-out: {booking.check_out:%d %b %Y}\n"
+        f"{timing}"
         f"Guest: {guest_name}\n"
         f"{room_section}"
         f"View booking: {booking_url}"
@@ -345,7 +332,7 @@ def send_booking_confirmation_sms_task(booking_id, recipient_type="all"):
 
     guest_phone = str(phone_no or "").strip()
     hotel_phone = ""
-    if booking.source == Booking.Source.OTA:
+    if booking.source in {Booking.Source.OTA, Booking.Source.HOURLY}:
         hotel_phone = _hotel_booking_notification_contact(
             booking, "booking_notification_phone_number"
         )
@@ -356,25 +343,42 @@ def send_booking_confirmation_sms_task(booking_id, recipient_type="all"):
     if (
         recipient_type in {"all", "hotel"}
         and hotel_phone
-        and hotel_phone != guest_phone
+        and normalize_sms_phone_number(hotel_phone) != normalize_sms_phone_number(guest_phone)
     ):
         recipients.append(hotel_phone)
 
     sent = False
     for recipient in recipients:
-        try:
-            send_custom_sms(phone_no=recipient, message=message)
-            sent = True
-        except PermanentSMSDeliveryError as exc:
-            logger.warning(
-                "Booking confirmation SMS permanently rejected for booking %s, "
-                "recipient %s: %s",
-                booking.booking_code,
-                recipient,
-                exc,
-            )
-
+        result = send_custom_sms(phone_no=recipient, message=message)
+        if result is False or (isinstance(result, dict) and result.get('success') is False):
+            raise PermanentSMSDeliveryError('SMS provider reported an unsuccessful send.')
+        sent = True
     return sent
+
+
+@shared_task
+def send_booking_confirmation_email_task(booking_id, recipient_type="all"):
+    from booking.notification_delivery import send_channel
+    return send_channel(booking_id, 'email', recipient_type)
+
+
+@shared_task
+def send_booking_confirmation_sms_task(booking_id, recipient_type="all"):
+    from booking.notification_delivery import send_channel
+    return send_channel(booking_id, 'sms', recipient_type)
+
+
+@shared_task(soft_time_limit=240, time_limit=270)
+def send_booking_notification_delivery_task(delivery_id):
+    from booking.notification_delivery import process_delivery
+    return process_delivery(delivery_id)
+
+
+@shared_task
+def recover_pending_booking_notifications_task():
+    from booking.notification_delivery import dispatch_pending_notifications
+    return dispatch_pending_notifications()
+
 
 
 @shared_task(autoretry_for=(OSError,), retry_backoff=True, retry_jitter=True, max_retries=3)

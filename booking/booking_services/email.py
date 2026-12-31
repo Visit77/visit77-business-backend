@@ -12,6 +12,7 @@ import json
 from booking.booking_services.receipt import ensure_receipt_pdf
 from booking.models import Payment
 from booking.money_display import format_money
+from booking.booking_services.stay_display import hourly_confirmation_details
 
 
 VISIT77_LOGO_CID = "visit77-logo"
@@ -31,6 +32,9 @@ def _attach_visit77_logo(email):
 
 def booking_room_summary(booking):
     """Return one quantity-totalled line per room type for confirmations."""
+    hourly = hourly_confirmation_details(booking)
+    if hourly:
+        return hourly["room_summary"]
     room_quantities = {}
     for booking_room in booking.rooms.all():
         room_type_name = booking_room.room_type.name
@@ -103,7 +107,7 @@ def build_booking_confirmation_context(booking, primary_guest):
             ):
                 service_charge_total += line.total
     extra_bed_total = line_totals.get("extra_bed", Decimal("0"))
-    room_charge_total = line_totals.get("room", Decimal("0"))
+    room_charge_total = line_totals.get("room", Decimal("0")) + line_totals.get("hourly_room", Decimal("0"))
     additional_charge_total = (
         max(
             invoice.subtotal
@@ -151,7 +155,9 @@ def build_booking_confirmation_context(booking, primary_guest):
         verification.get("reception_phone_one"),
         verification.get("reception_phone_two"),
     ]) or _hotel_phone_numbers(booking.hotel.phone)
-    return {
+    hourly = hourly_confirmation_details(booking)
+    context = {
+        "is_hourly": bool(hourly),
         "property_name": booking.hotel.name,
         "property_address": booking.hotel.address or "-",
         "hotel_img_url": hotel_image,
@@ -207,6 +213,10 @@ def build_booking_confirmation_context(booking, primary_guest):
         "policy_description": policy_description,
     }
 
+    if hourly:
+        context.update({key: hourly[key] for key in ("check_in_date", "check_in_time", "room_details", "stay_label", "stay_time_range", "stay_type_label")})
+    return context
+
 
 def send_booking_confirmation_email(booking, recipient_email=None):
     primary_guest = booking.guests.filter(is_primary=True).first()
@@ -215,7 +225,8 @@ def send_booking_confirmation_email(booking, recipient_email=None):
         primary_guest = booking.guests.order_by("id").first()
 
     if not primary_guest:
-        return
+        from types import SimpleNamespace
+        primary_guest = SimpleNamespace(name=booking.contact_name, email=booking.contact_email)
 
     recipient_email = recipient_email or booking.contact_email or primary_guest.email
 
@@ -230,6 +241,9 @@ def send_booking_confirmation_email(booking, recipient_email=None):
     room_summary = booking_room_summary(booking)
     room_section = f"\n\n{room_summary}" if room_summary else ""
 
+    hourly = hourly_confirmation_details(booking)
+    timing = (f"Check-in: {hourly['check_in']}\n\nStay: {hourly['stay_text']}" if hourly
+              else f"Check-in: {booking.check_in}\n\nCheck-out: {booking.check_out}")
     message = f"""
 Booking Confirmation with VISIT 77
 
@@ -237,9 +251,7 @@ Booking ID: {booking.booking_code}
 
 Hotel: {booking.hotel.name}
 
-Check-in: {booking.check_in}
-
-Check-out: {booking.check_out}
+{timing}
 
 Guest: {guest_name}
 {room_section}
@@ -272,5 +284,4 @@ View booking: {booking_url}
                 receipt_file.read(),
                 "application/pdf",
             )
-    email.send(fail_silently=False)
-    return True
+    return bool(email.send(fail_silently=False))

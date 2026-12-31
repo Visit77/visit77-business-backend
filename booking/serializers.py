@@ -47,6 +47,7 @@ from booking.models import (
 _CHARGE_SNAPSHOT_MONEY_KEYS = {
     "value", "amount", "calculation_base", "manual_charge_total",
     "discount_amount", "adjustment_amount", "manual_tax_total",
+    "total_additional_charges", "previous_balance",
 }
 
 
@@ -82,7 +83,8 @@ DEFAULT_CANCELLATION_POLICY = {
 def _latest_receipt_payment(booking):
     if not booking:
         return None
-    payments = [payment for payment in booking.payments.all() if payment.receipt_number]
+    payments = [payment for payment in booking.payments.all()
+                if payment.receipt_number and payment.status != Payment.Status.REVERSED]
     if not payments:
         return None
     return max(
@@ -839,6 +841,9 @@ class PhysicalRoomSerializer(serializers.ModelSerializer):
         read_only_fields = ["hotel", "room_type", "core_physical_room_id", "room_number", "floor", "building", "is_active", "ota_enabled", "ota_sale_open"]
 
     def validate(self, attrs):
+        if self.instance:
+            from booking.pms_room_access import require_pms_room
+            require_pms_room(self.instance)
         hotel = attrs.get("hotel", getattr(self.instance, "hotel", None))
         room_type = attrs.get("room_type", getattr(self.instance, "room_type", None))
         if hotel and room_type and room_type.hotel_id != hotel.id:
@@ -1028,6 +1033,11 @@ class PhysicalRoomBlockSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         room = attrs.get("physical_room", getattr(self.instance, "physical_room", None))
+        from booking.pms_room_access import require_pms_room
+        if self.instance:
+            require_pms_room(self.instance.physical_room)
+        if room:
+            require_pms_room(room)
         start_date = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end_date = attrs.get("end_date", getattr(self.instance, "end_date", None))
         is_active = attrs.get("is_active", getattr(self.instance, "is_active", True))
@@ -1812,6 +1822,10 @@ class InvoiceLineSerializer(serializers.ModelSerializer):
 
         title = metadata.get("display_title")
         description = metadata.get("display_description")
+        if metadata.get("rate_type") in {"hourly", "day", "night"}:
+            from booking.hourly_booking_pricing import room_charge_description
+            description = room_charge_description(dict(metadata, quantity=obj.quantity,
+                unit_price=obj.unit_price, currency=obj.invoice.currency)) or description
         if title:
             return title, description
 
@@ -1979,6 +1993,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
         return {
             "receipt_id": str(payment.id),
             "receipt_number": payment.receipt_number,
+            "payment_status": payment.status,
+            "is_reversed": payment.status == Payment.Status.REVERSED,
+            "reversal": (payment.metadata or {}).get('pms_reversal'),
             "invoice_total_at_payment": invoice_total,
             "previously_paid": max(total_paid - payment_amount, Decimal("0")),
             "payment_amount": payment_amount,
@@ -1988,6 +2005,20 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "paid_at": payment.paid_at or payment.created_at,
             "receipt_pdf_url": receipt_url,
         }
+
+    def receipt_pending_charge_groups(self, payment, previous_receipt=None):
+        groups = decimalize_charge_snapshot(dict((payment.receipt_snapshot or {}).get('pending_charge_groups') or {}))
+        if (payment.invoice.charge_scope == Invoice.ChargeScope.PMS
+                and payment.booking.source != Booking.Source.HOURLY
+                and 'total_additional_charges' not in groups):
+            # Adapt old frozen snapshots for display without rewriting their records.
+            additional = Decimal(str(groups.get('grand_total') or 0))
+            previous = Decimal(str((previous_receipt.receipt_snapshot or {}).get('remaining_balance') or 0)) if previous_receipt else Decimal('0')
+            groups.update(total_additional_charges=additional, previous_balance=previous,
+                          grand_total=additional + previous)
+        if 'total_additional_charges' in groups:
+            groups['grand_total'] = Decimal(str(groups.get('grand_total') or 0))
+        return groups
 
     def get_latest_receipt_summary(self, obj):
         payment = self._latest_receipt(obj)
@@ -2369,7 +2400,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             total_charges + adjustment_delta - discount_delta,
             Decimal("0"),
         )
-        return {
+        result = {
             "room_charges": room_group,
             "additional_charges": {
                 "meal_plans": meal_group,
@@ -2401,6 +2432,15 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "grand_total": gross_additions_total,
         }
 
+        if obj.charge_scope == Invoice.ChargeScope.PMS and obj.booking.source != Booking.Source.HOURLY:
+            previous_balance = Decimal(str((receipt_snapshot or {}).get('remaining_balance') or 0))
+            result.update({
+                'total_additional_charges': gross_additions_total,
+                'previous_balance': previous_balance,
+                'grand_total': gross_additions_total + previous_balance,
+            })
+        return result
+
     def get_payment_summary(self, obj):
         latest = self.get_latest_receipt_summary(obj)
         previous_balance = (
@@ -2409,7 +2449,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
         pending_groups = self.get_pending_charge_groups(obj)
         return {
             "previous_balance": previous_balance,
-            "pending_charges_total": pending_groups["grand_total"],
+            "pending_charges_total": pending_groups.get("total_additional_charges", pending_groups["grand_total"]),
             "credit_adjustments_total": pending_groups["credits"]["total"],
             "amount_paid": obj.paid_amount,
             "amount_due": obj.balance,
@@ -2572,7 +2612,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             ),
             Decimal("0"),
         )
-        return {
+        details = {
             "booking_code": booking.booking_code,
             "hotel": {
                 "name": booking.hotel.name,
@@ -2605,6 +2645,19 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "amount_due": money(obj.balance),
             "refund_policy": booking.cancellation_policy_snapshot,
         }
+
+        if booking.source == Booking.Source.HOURLY:
+            stay = booking.hourly_stay
+            from zoneinfo import ZoneInfo
+            local_start = stay.start_at.astimezone(ZoneInfo(booking.hotel.timezone))
+            local_end = stay.end_at.astimezone(ZoneInfo(booking.hotel.timezone))
+            details.update(check_in=local_start.date(), check_out=local_end.date(),
+                check_in_time=local_start.time(), check_out_time=local_end.time(),
+                stay_type=stay.rate_snapshot['rate_type'], start_at=stay.start_at, end_at=stay.end_at,
+                duration_hours=(stay.end_at-stay.start_at).total_seconds()/3600,
+                room_count=stay.quantity,
+                rooms=stay.rate_snapshot.get('rooms') or [dict(stay.rate_snapshot, rooms=None)])
+        return details
 
     class Meta:
         model = Invoice
@@ -3336,7 +3389,7 @@ class PaymentCreateSerializer(serializers.Serializer):
     invoice_id = serializers.UUIDField(required=False)
     provider = serializers.CharField(max_length=50)
     provider_reference = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    status = serializers.ChoiceField(choices=Payment.Status.choices, default=Payment.Status.PAID)
+    status = serializers.ChoiceField(choices=[choice for choice in Payment.Status.choices if choice[0] != Payment.Status.REVERSED], default=Payment.Status.PAID)
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"), required=False)
     metadata = serializers.JSONField(required=False, default=dict)
 

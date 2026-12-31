@@ -1,3 +1,4 @@
+from booking.notification_views import BookingNotificationDeliveryView
 from booking.core_room_rates import CoreRoomTypeRatePlansView
 from booking.coupon_views import CouponCampaignAdminView, CouponCampaignDetailView, CouponCampaignDiscoveryView, CouponClaimView, MyCouponDetailView, MyCouponsView
 from booking.directory_pricing import AdminDirectoryMinimumPricesView
@@ -120,7 +121,29 @@ router.register("admin/bookings", BookingViewSet, basename="booking")
 router.register("superadmin/add-on-templates", SuperAdminAddOnTemplateViewSet, basename="superadmin-add-on-template")
 router.register("superadmin/add-on-template-requests", SuperAdminAddOnTemplateRequestViewSet, basename="superadmin-add-on-template-request")
 
+from booking.pms_charge_views import (PMSStayChargesView, PMSChargeIssueInvoiceView, PMSSettleAllView,
+    PMSSelectedIssueInvoicesView, PMSSettleSelectedView, PMSInvoiceReversePaymentsView)
+
+from booking.pms_hourly_rooms import PMSHourlyRoomsView
+
+from booking.ota_room_inventory_views import OTARoomQuantityView, OTASelectedRoomsView, OTARoomClosuresView, OTAReopenRoomsView
+
 urlpatterns = [
+    path("admin/bookings/<uuid:booking_id>/invoices/<uuid:invoice_id>/reverse-payments/", PMSInvoiceReversePaymentsView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/charges/issue-invoices/", PMSSelectedIssueInvoicesView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/settle-selected/", PMSSettleSelectedView.as_view()),
+    path("admin/ota-rooms/room-quantity/", OTARoomQuantityView.as_view()),
+    path("admin/ota-rooms/rooms/", OTASelectedRoomsView.as_view()),
+    path("admin/ota-rooms/rooms/<int:pk>/", OTASelectedRoomsView.as_view()),
+    path("admin/ota-rooms/closures/", OTARoomClosuresView.as_view()),
+    path("admin/ota-rooms/reopen/", OTAReopenRoomsView.as_view()),
+    path("admin/ota-rooms/closures/reopen/", OTAReopenRoomsView.as_view()),
+    path("admin/room-board/hourly-rooms/", PMSHourlyRoomsView.as_view(), name="pms-hourly-rooms"),
+    path("admin/bookings/<uuid:booking_id>/charges/", PMSStayChargesView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/", PMSStayChargesView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/charges/<uuid:charge_id>/issue-invoice/", PMSChargeIssueInvoiceView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/settle-all/", PMSSettleAllView.as_view()),
+    path("admin/bookings/<uuid:booking_id>/notification-deliveries/", BookingNotificationDeliveryView.as_view()),
     path("superadmin/remittance-actors/", SuperAdminRemittanceActorListCreateView.as_view()),
     path("superadmin/remittance-actors/<uuid:actor_id>/", SuperAdminRemittanceActorDeleteView.as_view()),
     path("superadmin/remittance-commission-rates/", SuperAdminCommissionRateView.as_view()),
@@ -185,6 +208,7 @@ urlpatterns = [
     path("admin/guests/<int:profile_id>/stay-history/", HotelGuestStayHistoryView.as_view()),
     path("admin/available-rooms/search/", PMSAvailableRoomSearchView.as_view()),
     path("admin/ota-rooms/selection/", OTARoomSelectionView.as_view()),
+    path("admin/ota-rooms/room-selection/", OTARoomSelectionView.as_view()),
     path("admin/ota-notifications/", OTAHotelNotificationView.as_view()),
     path(
         "admin/ota-notifications/<int:notification_id>/read/",

@@ -1,0 +1,1131 @@
+{
+  "info": {
+    "name": "Visit77 OTA - Physical Room Selection by Room Type",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "booking_base_url",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "booking_admin_key",
+      "value": ""
+    },
+    {
+      "key": "core_business_id",
+      "value": ""
+    },
+    {
+      "key": "room_type_id",
+      "value": ""
+    },
+    {
+      "key": "physical_room_id",
+      "value": ""
+    },
+    {
+      "key": "closure_start_date",
+      "value": "2027-01-09"
+    },
+    {
+      "key": "closure_end_date",
+      "value": "2027-01-10"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - List all physical rooms",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}"
+      },
+      "response": [
+        {
+          "name": "01 - List all physical rooms example",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 4,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "02 - Select occupied room for OTA",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}]\n}"
+        }
+      },
+      "response": [
+        {
+          "name": "02 - Select occupied room for OTA example",
+          "originalRequest": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selected_room_ids\": [{{physical_room_id}}]\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 4,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": true,\n      \"ota_enabled\": true,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": false\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "03 - List selected rooms",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=true"
+      },
+      "response": [
+        {
+          "name": "03 - List selected rooms example",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=true"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": true,\n      \"ota_enabled\": true,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": false\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "04 - List unselected rooms",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=false"
+      },
+      "response": [
+        {
+          "name": "04 - List unselected rooms example",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}&is_selected=false"
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 3,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "05 - Deselect room",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-Booking-Admin-Key",
+            "value": "{{booking_admin_key}}"
+          },
+          {
+            "key": "X-Booking-Business-ID",
+            "value": "{{core_business_id}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"deselected_room_ids\": [{{physical_room_id}}]\n}"
+        }
+      },
+      "response": [
+        {
+          "name": "05 - Deselect room example",
+          "originalRequest": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/selection/?room_type_id={{room_type_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deselected_room_ids\": [{{physical_room_id}}]\n}"
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{\n  \"count\": 4,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R0\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"vacant\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 2,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R1\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"occupied\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 3,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R2\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"cleaning\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    },\n    {\n      \"id\": 4,\n      \"core_physical_room_id\": null,\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"room_number\": \"R3\",\n      \"building_id\": null,\n      \"building\": \"\",\n      \"floor_id\": null,\n      \"floor\": \"\",\n      \"status\": \"out_of_service\",\n      \"is_selected\": false,\n      \"ota_enabled\": false,\n      \"ota_sale_open\": true,\n      \"can_add_to_ota\": true\n    }\n  ],\n  \"error\": []\n}"
+        }
+      ]
+    },
+    {
+      "name": "OTA physical inventory - Room Quantity and single close condition",
+      "item": [
+        {
+          "name": "01 - Room Quantity - all room types including zero",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/room-quantity/"
+          },
+          "response": [
+            {
+              "name": "01 - Room Quantity - all room types including zero example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/room-quantity/"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 1,\n    \"inventory_mode\": \"physical_room\",\n    \"timezone\": \"Asia/Yangon\",\n    \"as_of\": \"2026-12-30T09:25:30.631+06:30\",\n    \"total_ota_room_count\": 2,\n    \"total_closed_room_count\": 0,\n    \"total_booking_count\": 0,\n    \"room_types\": [\n      {\n        \"id\": 1,\n        \"core_room_type_id\": 301,\n        \"name\": \"Double Room\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"ota_room_count\": 2,\n        \"closed_room_count\": 0,\n        \"booking_count\": 0,\n        \"rooms\": [\n          {\n            \"id\": 1,\n            \"core_physical_room_id\": null,\n            \"room_number\": \"R0\",\n            \"room_type_id\": 1,\n            \"floor\": \"\",\n            \"building\": \"\",\n            \"status\": \"vacant\",\n            \"ota_enabled\": true,\n            \"is_selected\": true,\n            \"booking_count\": 0,\n            \"close_status\": \"available_now\",\n            \"is_closed\": false,\n            \"has_close_condition\": false,\n            \"closure_id\": null,\n            \"close_condition\": null\n          },\n          {\n            \"id\": 2,\n            \"core_physical_room_id\": null,\n            \"room_number\": \"R1\",\n            \"room_type_id\": 1,\n            \"floor\": \"\",\n            \"building\": \"\",\n            \"status\": \"vacant\",\n            \"ota_enabled\": true,\n            \"is_selected\": true,\n            \"booking_count\": 0,\n            \"close_status\": \"available_now\",\n            \"is_closed\": false,\n            \"has_close_condition\": false,\n            \"closure_id\": null,\n            \"close_condition\": null\n          }\n        ]\n      },\n      {\n        \"id\": 2,\n        \"core_room_type_id\": 999,\n        \"name\": \"Empty\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"ota_room_count\": 0,\n        \"closed_room_count\": 0,\n        \"booking_count\": 0,\n        \"rooms\": []\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "02 - Enabled OTA rooms eligible for close selection",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/rooms/?room_type_id={{room_type_id}}&close=true"
+          },
+          "response": [
+            {
+              "name": "02 - Enabled OTA rooms eligible for close selection example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/rooms/?room_type_id={{room_type_id}}&close=true"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"room_number\": \"R0\",\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"floor\": \"\",\n      \"building\": \"\",\n      \"status\": \"vacant\",\n      \"ota_enabled\": true,\n      \"is_selected\": true,\n      \"close_status\": \"available_now\",\n      \"is_closed\": false,\n      \"has_close_condition\": false,\n      \"closure_id\": null,\n      \"close_condition\": null\n    },\n    {\n      \"id\": 2,\n      \"room_number\": \"R1\",\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"floor\": \"\",\n      \"building\": \"\",\n      \"status\": \"vacant\",\n      \"ota_enabled\": true,\n      \"is_selected\": true,\n      \"close_status\": \"available_now\",\n      \"is_closed\": false,\n      \"has_close_condition\": false,\n      \"closure_id\": null,\n      \"close_condition\": null\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "03 - Schedule one room close",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ],\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{closure_start_date}}\",\n  \"end_date\": \"{{closure_end_date}}\",\n  \"note\": \"Scheduled OTA sale closure\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "03 - Schedule one room close example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ],\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{closure_start_date}}\",\n  \"end_date\": \"{{closure_end_date}}\",\n  \"note\": \"Scheduled OTA sale closure\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"physical_room\": 1,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-09T00:00:00+06:30\",\n      \"end_at\": \"2027-01-11T00:00:00+06:30\",\n      \"start_date\": \"2027-01-09\",\n      \"end_date\": \"2027-01-10\",\n      \"note\": \"Scheduled OTA sale closure\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "04 - Room Quantity with scheduled status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/room-quantity/"
+          },
+          "response": [
+            {
+              "name": "04 - Room Quantity with scheduled status example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/room-quantity/"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 1,\n    \"inventory_mode\": \"physical_room\",\n    \"timezone\": \"Asia/Yangon\",\n    \"as_of\": \"2026-12-30T09:25:31.179+06:30\",\n    \"total_ota_room_count\": 2,\n    \"total_closed_room_count\": 1,\n    \"total_booking_count\": 0,\n    \"room_types\": [\n      {\n        \"id\": 1,\n        \"core_room_type_id\": 301,\n        \"name\": \"Double Room\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"ota_room_count\": 2,\n        \"closed_room_count\": 1,\n        \"booking_count\": 0,\n        \"rooms\": [\n          {\n            \"id\": 1,\n            \"core_physical_room_id\": null,\n            \"room_number\": \"R0\",\n            \"room_type_id\": 1,\n            \"floor\": \"\",\n            \"building\": \"\",\n            \"status\": \"vacant\",\n            \"ota_enabled\": true,\n            \"is_selected\": true,\n            \"booking_count\": 0,\n            \"close_status\": \"scheduled_close\",\n            \"is_closed\": false,\n            \"has_close_condition\": true,\n            \"closure_id\": 1,\n            \"close_condition\": {\n              \"id\": 1,\n              \"physical_room\": 1,\n              \"closure_mode\": \"scheduled\",\n              \"start_at\": \"2027-01-08T17:30:00Z\",\n              \"end_at\": \"2027-01-10T17:30:00Z\",\n              \"start_date\": \"2027-01-09\",\n              \"end_date\": \"2027-01-10\",\n              \"note\": \"Scheduled OTA sale closure\"\n            }\n          },\n          {\n            \"id\": 2,\n            \"core_physical_room_id\": null,\n            \"room_number\": \"R1\",\n            \"room_type_id\": 1,\n            \"floor\": \"\",\n            \"building\": \"\",\n            \"status\": \"vacant\",\n            \"ota_enabled\": true,\n            \"is_selected\": true,\n            \"booking_count\": 0,\n            \"close_status\": \"available_now\",\n            \"is_closed\": false,\n            \"has_close_condition\": false,\n            \"closure_id\": null,\n            \"close_condition\": null\n          }\n        ]\n      },\n      {\n        \"id\": 2,\n        \"core_room_type_id\": 999,\n        \"name\": \"Empty\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"ota_room_count\": 0,\n        \"closed_room_count\": 0,\n        \"booking_count\": 0,\n        \"rooms\": []\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "05 - Room close condition detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/rooms/{{physical_room_id}}/"
+          },
+          "response": [
+            {
+              "name": "05 - Room close condition detail example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/rooms/{{physical_room_id}}/"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 14,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"id\": 1,\n    \"room_number\": \"R0\",\n    \"room_type_id\": 1,\n    \"room_type_name\": \"Double Room\",\n    \"floor\": \"\",\n    \"building\": \"\",\n    \"status\": \"vacant\",\n    \"ota_enabled\": true,\n    \"is_selected\": true,\n    \"close_status\": \"scheduled_close\",\n    \"is_closed\": false,\n    \"has_close_condition\": true,\n    \"closure_id\": 1,\n    \"close_condition\": {\n      \"id\": 1,\n      \"physical_room\": 1,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-08T17:30:00Z\",\n      \"end_at\": \"2027-01-10T17:30:00Z\",\n      \"start_date\": \"2027-01-09\",\n      \"end_date\": \"2027-01-10\",\n      \"note\": \"Scheduled OTA sale closure\"\n    }\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "06 - Duplicate close rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ],\n  \"closure_mode\": \"close_now\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "06 - Duplicate close rejected example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ],\n  \"closure_mode\": \"close_now\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 0,\n  \"message\": \"Fail\",\n  \"status_code\": 400,\n  \"data\": [],\n  \"error_type\": null,\n  \"error\": [\n    \"Physical room ids - A room can have only one close condition. Reopen it first.\"\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "07 - Reopen selector includes future scheduled close",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/rooms/?room_type_id={{room_type_id}}&reopen=true"
+          },
+          "response": [
+            {
+              "name": "07 - Reopen selector includes future scheduled close example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/rooms/?room_type_id={{room_type_id}}&reopen=true"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"room_number\": \"R0\",\n      \"room_type_id\": 1,\n      \"room_type_name\": \"Double Room\",\n      \"floor\": \"\",\n      \"building\": \"\",\n      \"status\": \"vacant\",\n      \"ota_enabled\": true,\n      \"is_selected\": true,\n      \"close_status\": \"scheduled_close\",\n      \"is_closed\": false,\n      \"has_close_condition\": true,\n      \"closure_id\": 1,\n      \"close_condition\": {\n        \"id\": 1,\n        \"physical_room\": 1,\n        \"closure_mode\": \"scheduled\",\n        \"start_at\": \"2027-01-08T17:30:00Z\",\n        \"end_at\": \"2027-01-10T17:30:00Z\",\n        \"start_date\": \"2027-01-09\",\n        \"end_date\": \"2027-01-10\",\n        \"note\": \"Scheduled OTA sale closure\"\n      }\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "08 - Reopen cancels scheduled condition",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/reopen/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "08 - Reopen cancels scheduled condition example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/reopen/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"reopened_room_ids\": [\n      1\n    ],\n    \"reopened_room_count\": 1\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "09 - Close selected room now",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ],\n  \"closure_mode\": \"close_now\",\n  \"note\": \"Close online sale\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "09 - Close selected room now example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"physical_room_ids\": [\n    {{physical_room_id}}\n  ],\n  \"closure_mode\": \"close_now\",\n  \"note\": \"Close online sale\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 1,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 2,\n      \"physical_room\": 1,\n      \"closure_mode\": \"close_now\",\n      \"start_at\": \"2026-12-30T02:55:31.568Z\",\n      \"end_at\": null,\n      \"start_date\": \"2026-12-30\",\n      \"end_date\": null,\n      \"note\": \"Close online sale\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "10 - Room Quantity with Close Now",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/room-quantity/"
+          },
+          "response": [
+            {
+              "name": "10 - Room Quantity with Close Now example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/room-quantity/"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"hotel_id\": 1,\n    \"inventory_mode\": \"physical_room\",\n    \"timezone\": \"Asia/Yangon\",\n    \"as_of\": \"2026-12-30T09:25:32.777+06:30\",\n    \"total_ota_room_count\": 2,\n    \"total_closed_room_count\": 1,\n    \"total_booking_count\": 0,\n    \"room_types\": [\n      {\n        \"id\": 1,\n        \"core_room_type_id\": 301,\n        \"name\": \"Double Room\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"ota_room_count\": 2,\n        \"closed_room_count\": 1,\n        \"booking_count\": 0,\n        \"rooms\": [\n          {\n            \"id\": 1,\n            \"core_physical_room_id\": null,\n            \"room_number\": \"R0\",\n            \"room_type_id\": 1,\n            \"floor\": \"\",\n            \"building\": \"\",\n            \"status\": \"vacant\",\n            \"ota_enabled\": true,\n            \"is_selected\": true,\n            \"booking_count\": 0,\n            \"close_status\": \"close_now\",\n            \"is_closed\": true,\n            \"has_close_condition\": true,\n            \"closure_id\": 2,\n            \"close_condition\": {\n              \"id\": 2,\n              \"physical_room\": 1,\n              \"closure_mode\": \"close_now\",\n              \"start_at\": \"2026-12-30T02:55:31.568Z\",\n              \"end_at\": null,\n              \"start_date\": \"2026-12-30\",\n              \"end_date\": null,\n              \"note\": \"Close online sale\"\n            }\n          },\n          {\n            \"id\": 2,\n            \"core_physical_room_id\": null,\n            \"room_number\": \"R1\",\n            \"room_type_id\": 1,\n            \"floor\": \"\",\n            \"building\": \"\",\n            \"status\": \"vacant\",\n            \"ota_enabled\": true,\n            \"is_selected\": true,\n            \"booking_count\": 0,\n            \"close_status\": \"available_now\",\n            \"is_closed\": false,\n            \"has_close_condition\": false,\n            \"closure_id\": null,\n            \"close_condition\": null\n          }\n        ]\n      },\n      {\n        \"id\": 2,\n        \"core_room_type_id\": 999,\n        \"name\": \"Empty\",\n        \"cover_image_url\": \"\",\n        \"core_active\": true,\n        \"ota_room_count\": 0,\n        \"closed_room_count\": 0,\n        \"booking_count\": 0,\n        \"rooms\": []\n      }\n    ]\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "11 - Reopen all for type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/reopen/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reopen_all\": true,\n  \"room_type_id\": {{room_type_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "11 - Reopen all for type example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/reopen/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reopen_all\": true,\n  \"room_type_id\": {{room_type_id}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"reopened_room_ids\": [\n      1\n    ],\n    \"reopened_room_count\": 1\n  },\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "12 - Close all OTA selected rooms in one type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"close_all\": true,\n  \"room_type_id\": {{room_type_id}},\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{closure_start_date}}\",\n  \"end_date\": \"{{closure_end_date}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "12 - Close all OTA selected rooms in one type example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"close_all\": true,\n  \"room_type_id\": {{room_type_id}},\n  \"closure_mode\": \"scheduled\",\n  \"start_date\": \"{{closure_start_date}}\",\n  \"end_date\": \"{{closure_end_date}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 201,\n  \"data\": [\n    {\n      \"id\": 3,\n      \"physical_room\": 1,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-09T00:00:00+06:30\",\n      \"end_at\": \"2027-01-11T00:00:00+06:30\",\n      \"start_date\": \"2027-01-09\",\n      \"end_date\": \"2027-01-10\",\n      \"note\": \"\"\n    },\n    {\n      \"id\": 4,\n      \"physical_room\": 2,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-09T00:00:00+06:30\",\n      \"end_at\": \"2027-01-11T00:00:00+06:30\",\n      \"start_date\": \"2027-01-09\",\n      \"end_date\": \"2027-01-10\",\n      \"note\": \"\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "13 - List active physical-room close conditions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/?room_type_id={{room_type_id}}"
+          },
+          "response": [
+            {
+              "name": "13 - List active physical-room close conditions example",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/closures/?room_type_id={{room_type_id}}"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": [\n    {\n      \"id\": 4,\n      \"physical_room\": 2,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-08T17:30:00Z\",\n      \"end_at\": \"2027-01-10T17:30:00Z\",\n      \"start_date\": \"2027-01-09\",\n      \"end_date\": \"2027-01-10\",\n      \"note\": \"\"\n    },\n    {\n      \"id\": 3,\n      \"physical_room\": 1,\n      \"closure_mode\": \"scheduled\",\n      \"start_at\": \"2027-01-08T17:30:00Z\",\n      \"end_at\": \"2027-01-10T17:30:00Z\",\n      \"start_date\": \"2027-01-09\",\n      \"end_date\": \"2027-01-10\",\n      \"note\": \"\"\n    }\n  ],\n  \"error\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "14 - Reopen all scheduled rooms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Booking-Admin-Key",
+                "value": "{{booking_admin_key}}"
+              },
+              {
+                "key": "X-Booking-Business-ID",
+                "value": "{{core_business_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/reopen/",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reopen_all\": true,\n  \"room_type_id\": {{room_type_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "14 - Reopen all scheduled rooms example",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Booking-Admin-Key",
+                    "value": "{{booking_admin_key}}"
+                  },
+                  {
+                    "key": "X-Booking-Business-ID",
+                    "value": "{{core_business_id}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{booking_base_url}}/api/v1/admin/ota-rooms/reopen/",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reopen_all\": true,\n  \"room_type_id\": {{room_type_id}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"count\": 2,\n  \"message\": \"Success\",\n  \"status_code\": 200,\n  \"data\": {\n    \"reopened_room_ids\": [\n      1,\n      2\n    ],\n    \"reopened_room_count\": 2\n  },\n  \"error\": []\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

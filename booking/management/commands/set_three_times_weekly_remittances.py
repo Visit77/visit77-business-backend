@@ -12,6 +12,8 @@ from booking.remittance_services import (
 
 
 class Command(BaseCommand):
+    target_option = Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY
+    defer_to_next_week = False
     help = "Preview or switch OTA and OTA+PMS hotels to three remittance payouts per week."
 
     def add_arguments(self, parser):
@@ -34,7 +36,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def update_hotel(self, hotels, hotel_id, *, apply):
         hotel = (hotels.select_for_update() if apply else hotels).get(id=hotel_id)
-        option = Hotel.RemittancePayoutOption.THREE_TIMES_WEEKLY
+        option = self.target_option
         if hotel.remittance_payout_option == option:
             return "already set"
 
@@ -61,13 +63,13 @@ class Command(BaseCommand):
             gross_booking_amount=0, released_held_funds_amount=0, net_remittance_amount=0,
             tax_amount=0, service_charge_amount=0, refund_amount=0, commission_amount=0,
         ).exists()
-        defer = protected or missing_items
+        defer = self.defer_to_next_week or protected or missing_items
         effective_date = week_to + timedelta(days=1) if defer else week_from
         if not apply:
             self.stdout.write(f"WOULD UPDATE {hotel.core_business_id} ({hotel.name}) from {effective_date}")
             return "would update"
 
-        hotel.previous_remittance_payout_option = hotel.remittance_payout_option
+        hotel.previous_remittance_payout_option = hotel.remittance_payout_option_for(today)
         hotel.remittance_payout_option = option
         hotel.remittance_payout_effective_date = effective_date
         hotel.save(update_fields=[
