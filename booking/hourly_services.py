@@ -281,7 +281,6 @@ def create_stay(data, idempotency_key=None):
         charge_scope=Invoice.ChargeScope.OTA,charge_snapshot=payload['invoice_charges'],note='Hourly stay')
     if invoice.total != booking.grand_total:
         raise ValidationError('Hourly invoice total does not match the estimate.')
-    notify(booking, 'new_booking')
     return stay, True
 
 
@@ -370,8 +369,8 @@ def restore_hourly_hold(booking):
 
 def notify(booking, event):
     from booking.models import HourlyNotification
-    if booking.source == 'hourly':
-        HourlyNotification.objects.create(booking=booking, event=event)
+    if booking.source == 'hourly' and event == 'new_booking' and booking.status == Booking.Status.CONFIRMED:
+        HourlyNotification.objects.get_or_create(booking=booking, event='new_booking')
 
 
 @transaction.atomic

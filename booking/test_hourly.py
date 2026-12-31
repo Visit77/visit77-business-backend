@@ -212,7 +212,7 @@ class HourlyTests(TestCase):
         self.assertEqual(response.status_code,201,response.data)
         stay.booking.refresh_from_db()
         self.assertEqual(stay.booking.status,'confirmed')
-        self.assertEqual(stay.booking.hourly_notifications.filter(event='payment_received').count(),1)
+        self.assertEqual(stay.booking.hourly_notifications.filter(event='payment_received').count(),0)
 
     def test_late_payment_cannot_displace_another_booking(self):
         stay=self.book(quantity=2)
@@ -235,9 +235,9 @@ class HourlyTests(TestCase):
         self.post(f'bookings/{stay.booking_id}/payments/',{'amount':30000})
         response=self.client.get(self.base+'notifications/?unread=true',**self.headers)
         self.assertEqual(response.status_code,200,response.data)
-        self.assertEqual(response.data['count'],2)
+        self.assertEqual(response.data['count'],1)
         response=self.post('notifications/',{})
-        self.assertEqual(response.data['data']['updated_count'],2)
+        self.assertEqual(response.data['data']['updated_count'],1)
         response=self.client.get(self.base+'revenue/',**self.headers)
         self.assertEqual(response.data['data']['currencies'][0]['net_collection'],30000)
         self.assertEqual(self.client.get(self.base+'notifications/?unread=true',**self.headers).data['count'],0)

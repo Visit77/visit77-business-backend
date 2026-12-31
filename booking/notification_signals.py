@@ -20,3 +20,6 @@ def persist_confirmation_jobs(sender, instance, raw=False, **kwargs):
     if not raw and getattr(instance, '_new_notification_confirmation', False):
         # Persist within the confirmation transaction. No network/Celery call here.
         ensure_confirmation_jobs(instance)
+        if instance.source == Booking.Source.HOURLY:
+            from booking.hourly_services import notify
+            notify(instance, 'new_booking')

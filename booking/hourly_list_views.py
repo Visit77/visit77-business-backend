@@ -131,7 +131,7 @@ class HourlyNotificationListView(AdminHourlyView):
     def get(self, request):
         hotel = self.hotel(request)
         queryset = HourlyNotification.objects.filter(booking__hotel=hotel, booking__source='hourly',
-            booking__status__in=VISIBLE_STATUSES + ['canceled'], is_deleted=False).select_related(
+            booking__status__in=VISIBLE_STATUSES, event='new_booking', is_deleted=False).select_related(
                 'booking__hotel', 'booking__hourly_stay').prefetch_related(
                     'booking__hourly_stay__reservations__physical_room__room_type', 'booking__guests')
         categories = {'bookings': ['new_booking'], 'updated': ['check_in', 'check_out', 'payment_received'],

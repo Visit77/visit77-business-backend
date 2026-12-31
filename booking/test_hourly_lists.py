@@ -14,7 +14,8 @@ class HourlyListTests(TestCase):
         result = self.client.post(self.base + 'bookings/', dict(self.selection, **self.contact), format='json', **self.headers)
         self.assertEqual(result.status_code, 201, result.data)
         self.booking_id = result.data['data']['id']
-        self.notification = HourlyNotification.objects.get(booking_id=self.booking_id)
+        # Legacy pre-confirmation row: list visibility still requires confirmation.
+        self.notification = HourlyNotification.objects.create(booking_id=self.booking_id,event='new_booking')
 
     def get(self, route, params=None, headers=None):
         return self.client.get(self.base + route, params or {}, **(headers or self.headers))
@@ -95,12 +96,11 @@ class HourlyListTests(TestCase):
         self.confirm()
         HourlyNotification.objects.create(booking_id=self.booking_id, event='payment_received')
         self.assertEqual(self.get('notification-list/', {'category': 'bookings'}).data['data']['count'], 1)
-        self.assertEqual(self.get('notification-list/', {'category': 'payments'}).data['data']['count'], 1)
-        self.assertEqual(self.get('notification-list/', {'search': 'Deluxe'}).data['data']['count'], 2)
+        self.assertEqual(self.get('notification-list/', {'category': 'payments'}).data['data']['count'], 0)
+        self.assertEqual(self.get('notification-list/', {'search': 'Deluxe'}).data['data']['count'], 1)
         self.client.post(self.base + f'bookings/{self.booking_id}/cancel/', {}, format='json', **self.headers)
         response = self.get('notification-list/', {'category': 'cancelled'})
-        self.assertEqual(response.data['data']['count'], 1)
-        self.assertEqual(response.data['data']['results'][0]['event'], 'canceled')
+        self.assertEqual(response.data['data']['count'], 0)
 
     def test_auth_business_scope_and_invalid_filters(self):
         self.confirm()

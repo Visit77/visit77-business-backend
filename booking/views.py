@@ -4326,6 +4326,7 @@ class OTAHotelNotificationView(APIView):
         queryset = OTABookingNotification.objects.filter(
             hotel=hotel,
             is_deleted=False,
+            event_type=OTABookingNotification.EventType.NEW,
             booking__status__in=[
                 Booking.Status.CONFIRMED,
                 Booking.Status.CHECKED_IN,

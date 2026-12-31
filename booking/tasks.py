@@ -100,6 +100,10 @@ def create_and_queue_ota_booking_notification(booking_id, event_type="new"):
     ).get(id=booking_id)
     if booking.source != Booking.Source.OTA:
         return {"skipped": True, "reason": "not_ota"}
+    if event_type != 'new' or booking.status not in {
+        Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT,
+    }:
+        return {'skipped': True, 'reason': 'confirmation_notifications_only'}
     rooms = list(booking.rooms.all())
     payload = {
         "booking_id": str(booking.id),
@@ -154,6 +158,11 @@ def send_ota_booking_push_task(notification_id):
         "hotel", "booking"
     ).get(id=notification_id)
     booking = notification.booking
+    if notification.event_type != 'new' or booking.status not in {
+        Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN, Booking.Status.CHECKED_OUT,
+    }:
+        return {'notification_id': notification.id, 'skipped': True,
+                'reason': 'confirmation_notifications_only'}
     try:
         delivery = CoreClient().post(
             f"booking-integrations/businesses/{booking.hotel.core_business_id}/ota-notifications/",

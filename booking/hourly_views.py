@@ -587,7 +587,8 @@ class PublicPaymentView(APIView):
 class NotificationsView(AdminHourlyView):
     def get(self, request, pk=None):
         from booking.models import HourlyNotification
-        qs = HourlyNotification.objects.filter(booking__hotel=self.hotel(request), is_deleted=False).select_related('booking')
+        qs = HourlyNotification.objects.filter(booking__hotel=self.hotel(request), event='new_booking',
+            booking__status__in=['confirmed', 'checked_in', 'checked_out'], is_deleted=False).select_related('booking')
         if request.query_params.get('unread') == 'true':
             qs = qs.filter(read_at__isnull=True)
         if pk:
@@ -598,7 +599,8 @@ class NotificationsView(AdminHourlyView):
 
     def post(self, request, pk=None):
         from booking.models import HourlyNotification
-        qs = HourlyNotification.objects.filter(booking__hotel=self.hotel(request), read_at__isnull=True, is_deleted=False)
+        qs = HourlyNotification.objects.filter(booking__hotel=self.hotel(request), event='new_booking',
+            booking__status__in=['confirmed', 'checked_in', 'checked_out'], read_at__isnull=True, is_deleted=False)
         if pk:
             get_object_or_404(HourlyNotification, pk=pk, booking__hotel=self.hotel(request), is_deleted=False)
             qs = qs.filter(pk=pk)

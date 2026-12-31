@@ -1032,3 +1032,16 @@ fresh search/estimate if the returned start has elapsed. Payment hold expires at
 the earlier of the normal hold timeout or that selected start. The guest retains
 the full requested hourly duration; the five-minute buffer is not deducted from
 the stay. No migration or Core response format change is required.
+
+### Confirmation-only notification feeds
+
+Hourly notifications are now created once when the booking transitions to
+`confirmed`, rather than when a pending booking is created. Payment, check-in,
+check-out, cancellation and expiry do not create new hourly notifications.
+Both `notification-list/` and legacy `notifications/` only show `new_booking`
+events for confirmed/checked-in/checked-out bookings. Confirmation notifications
+remain visible during the stay and after checkout. Canceled/expired/pending
+bookings are excluded. Historical non-confirmation events are retained in the DB
+but hidden; unread counts and mark-all-read follow the visible confirmation feed.
+Legacy category values remain accepted, with non-confirmation categories empty.
+No migration or historical notification backfill is performed.

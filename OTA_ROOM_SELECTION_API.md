@@ -229,3 +229,11 @@ counters do not prevent removing a room from the OTA pool. Operational room
 status and PMS assignments are preserved. Actual OTA commitments still reject
 an insufficient pool, including when cached daily inventory rows are missing.
 The `room_type_count` branch is unchanged.
+
+### Confirmation-only booking notifications
+
+`GET /api/v1/admin/ota-notifications/` only shows `event_type: new` events for
+confirmed/checked-in/checked-out bookings, including unread counts. Updated and
+cancelled categories remain accepted but return no entries. New OTA notification
+creation and push delivery are likewise limited to booking confirmations; queued
+historical update/cancel pushes are skipped. Existing records are not deleted.
