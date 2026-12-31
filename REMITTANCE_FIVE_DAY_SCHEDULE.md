@@ -49,3 +49,40 @@ Beat with the release so they all understand the new option and weekday schedule
 Superadmin payout-option choices, list filtering (`payout_option=five_times_weekly`)
 and payout facet counts now include the new option. Normal payout-option API
 safeguards for finalized current periods remain.
+
+## Apply immediately to the current week
+
+Deploy the updated command, then run:
+
+```bash
+python manage.py set_five_times_weekly_remittances \
+  --immediate --apply --settings=config.settings.production
+```
+
+This covers all OTA/OTA+PMS hotels, including those whose target is already
+`five_times_weekly` but whose effective date is still next Monday. PMS-only/free
+hotels have no OTA remittance schedule to convert. No new migration is required.
+For a read-only preview omit `--apply`; add `--business-id 9604` to inspect or
+apply one hotel. Without `--immediate`, the existing next-Monday behavior remains.
+
+Immediate mode makes the current week's Monday the effective date so both
+`payout_periods_for_week` and current-day calculations use the five-period plan.
+Unreviewed/unadjusted current-week pending/accruing multi-day records are rebuilt
+into Mon/Tue/Wed/Thu daily records and one Friday-Sunday record. Completed days
+are pending now; the current period is accruing. Thus Dec 30 collections become
+a Dec 30 pending statement on Dec 31, rather than waiting for a Dec 30-31 period
+to close. An existing future-effective target no longer causes an early skip.
+
+Checked, paid, received, adjusted or payment-marked statements are preserved,
+as are prior-week records. Their existing ledger assignments remain reserved;
+new statements cannot claim those entries again. Original rebuilt references,
+periods, monetary totals and audit history are copied into new statement audit
+metadata. The command verifies that all released ledger items are reassigned.
+Repeating the command preserves already correct daily statement IDs.
+
+All selected hotels are updated in one transaction. Nonzero current-week
+statements without ledger links cause an explicit error and rollback instead
+of silently deferring that hotel or inventing allocations. Run a preview to
+identify any such data requiring repair. This command generates accounting
+statements only; it does not pay hotels or submit transfers. Existing 24-hour
+paid visibility and Test City list filters remain unchanged.
