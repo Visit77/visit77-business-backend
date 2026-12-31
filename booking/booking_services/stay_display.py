@@ -22,8 +22,12 @@ def hourly_confirmation_details(booking):
         label = f'{name} ({time_label(start)} - {time_label(end)})'
     rows = stay.rate_snapshot.get('rooms') or [dict(stay.rate_snapshot,
         room_type_name=stay.room_type.name, quantity=stay.quantity)]
-    return {'check_in': f'{start:%d %b %Y}, {time_label(start)}',
-        'check_in_date': start.strftime('%d %b %Y, %A'), 'check_in_time': time_label(start),
+    time_range = f'{time_label(start)} – {time_label(end)}'
+    stay_type_label = f"Hourly ({format(hours.normalize(), 'f')}hrs)" if kind == 'hourly' else name
+    return {'check_in': f'{start:%d %b %Y}',
+        'stay_time_range': time_range, 'stay_type_label': stay_type_label,
+        'stay_text': f'{time_range} / {stay_type_label}',
+        'check_in_date': start.strftime('%d %b %Y, %A'), 'check_in_time': '',
         'stay_label': label, 'room_details': ' • '.join(
             f"{row.get('room_type_name') or stay.room_type.name} x {row.get('quantity', 1)}" for row in rows),
         'room_summary': '\n'.join(f"Room: {row.get('room_type_name') or stay.room_type.name} x {row.get('quantity', 1)}" for row in rows)}

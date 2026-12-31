@@ -83,7 +83,8 @@ DEFAULT_CANCELLATION_POLICY = {
 def _latest_receipt_payment(booking):
     if not booking:
         return None
-    payments = [payment for payment in booking.payments.all() if payment.receipt_number]
+    payments = [payment for payment in booking.payments.all()
+                if payment.receipt_number and payment.status != Payment.Status.REVERSED]
     if not payments:
         return None
     return max(
@@ -1992,6 +1993,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
         return {
             "receipt_id": str(payment.id),
             "receipt_number": payment.receipt_number,
+            "payment_status": payment.status,
+            "is_reversed": payment.status == Payment.Status.REVERSED,
+            "reversal": (payment.metadata or {}).get('pms_reversal'),
             "invoice_total_at_payment": invoice_total,
             "previously_paid": max(total_paid - payment_amount, Decimal("0")),
             "payment_amount": payment_amount,
@@ -3385,7 +3389,7 @@ class PaymentCreateSerializer(serializers.Serializer):
     invoice_id = serializers.UUIDField(required=False)
     provider = serializers.CharField(max_length=50)
     provider_reference = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    status = serializers.ChoiceField(choices=Payment.Status.choices, default=Payment.Status.PAID)
+    status = serializers.ChoiceField(choices=[choice for choice in Payment.Status.choices if choice[0] != Payment.Status.REVERSED], default=Payment.Status.PAID)
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"), required=False)
     metadata = serializers.JSONField(required=False, default=dict)
 

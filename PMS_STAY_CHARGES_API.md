@@ -4,7 +4,7 @@ Use this for checked-in ordinary PMS stays, including OTA-origin guests managed
 in PMS. Hourly bookings/rooms remain excluded by the PMS access guards.
 
 Import `postman/Visit77-PMS-Stay-Charges.postman_collection.json`. It contains
-33 requests with actual response examples generated against an isolated test DB.
+38 requests with actual response examples generated against an isolated test DB.
 Set `booking_base_url`, `booking_admin_key`, `core_business_id`, `booking_id`, and
 `physical_room_id`. The booking and physical room must belong to the same
 business and the booking must be checked in. Requests capture charge/invoice IDs.
@@ -328,3 +328,49 @@ payment, the invoice's pending section carries only the new remaining balance
 until more charges are added. Receipt detail adapts historical PMS pending totals
 for display without rewriting saved receipt snapshots or monetary records.
 OTA and Hourly pending totals retain their existing behavior. No migration is required.
+
+## Reverse PMS invoice payments to Unpaid
+
+```http
+POST /api/v1/admin/bookings/{{booking_id}}/invoices/{{reversal_invoice_id}}/reverse-payments/
+X-Booking-Admin-Key: {{booking_admin_key}}
+X-Booking-Business-ID: {{core_business_id}}
+Idempotency-Key: {{invoice_reversal_key}}
+```
+
+```json
+{"reason": "Payment entered incorrectly; correcting invoice total"}
+```
+
+Reason (nonblank, up to 1000 characters) and Idempotency-Key are required.
+Optional `X-Core-User-ID` is saved with the reversal audit. This corrects **all
+active paid/partially-refunded payments on this invoice**, not every invoice in
+the booking; no amount field is needed. The invoice must be PMS-scope on an
+active confirmed/checked-in ordinary PMS booking. OTA-scope and Hourly invoices,
+void/zero invoices, and already-unpaid invoices are rejected. An OTA-origin guest
+can reverse a separate PMS-scope manual-service invoice; the OTA invoice remains
+untouched. Only manually recorded cash/MMQR/other/demo payments are supported;
+gateway/coupon payments and coupon-funded invoices use their own settlement flow.
+
+Response includes `payment_status: unpaid`, `reversed_amount`, `booking_amount_paid`,
+`invoice`, `reversed_payments[]` and refreshed `payment_section`. Invoice status
+is `open`, its paid amount is zero and its balance equals its unchanged total.
+Correcting the invoice total is a separate request after reversal. All changes
+are atomic and business/booking-scoped. Reuse the same key for retries; the same
+key replays its original result and never reverses newly recorded payments.
+Use a new key for a new correction, and refresh room detail/stay bill afterwards.
+
+Payments become `status: reversed`; original amount, refunded_amount, receipt
+number, timestamp, frozen snapshot and PDF remain unchanged. `metadata.pms_reversal`
+records the reason, actor, time, previous status and net amount reversed. Existing
+refund amounts are preserved rather than counted twice. Booking amount paid is
+recomputed from remaining active payments across all its invoices. Payment history
+and original receipt detail remain readable; receipt detail exposes `is_reversed`,
+`payment_status` and `reversal`. Reversed receipts are excluded from latest receipt
+and active payment cards. Original receipt PDFs are retained audit documents,
+not evidence of a still-active payment after reversal. No gateway refund, SMS or
+email is sent by this operation. Repayment creates a new payment and receipt.
+
+Apply migration `0106_payment_reversed_status` and restart Booking API/workers.
+The Postman folder **PMS Invoice - Reverse payments to Unpaid** contains five
+actual isolated request/response examples, including original receipt history.

@@ -122,13 +122,14 @@ router.register("superadmin/add-on-templates", SuperAdminAddOnTemplateViewSet, b
 router.register("superadmin/add-on-template-requests", SuperAdminAddOnTemplateRequestViewSet, basename="superadmin-add-on-template-request")
 
 from booking.pms_charge_views import (PMSStayChargesView, PMSChargeIssueInvoiceView, PMSSettleAllView,
-    PMSSelectedIssueInvoicesView, PMSSettleSelectedView)
+    PMSSelectedIssueInvoicesView, PMSSettleSelectedView, PMSInvoiceReversePaymentsView)
 
 from booking.pms_hourly_rooms import PMSHourlyRoomsView
 
 from booking.ota_room_inventory_views import OTARoomQuantityView, OTASelectedRoomsView, OTARoomClosuresView, OTAReopenRoomsView
 
 urlpatterns = [
+    path("admin/bookings/<uuid:booking_id>/invoices/<uuid:invoice_id>/reverse-payments/", PMSInvoiceReversePaymentsView.as_view()),
     path("admin/bookings/<uuid:booking_id>/charges/issue-invoices/", PMSSelectedIssueInvoicesView.as_view()),
     path("admin/bookings/<uuid:booking_id>/settle-selected/", PMSSettleSelectedView.as_view()),
     path("admin/ota-rooms/room-quantity/", OTARoomQuantityView.as_view()),

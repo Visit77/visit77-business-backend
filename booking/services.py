@@ -3061,6 +3061,8 @@ def restore_booking_hold_for_payment(booking):
 
 @transaction.atomic
 def record_payment(booking, data, auto_assign=True):
+    if data.get('status') == Payment.Status.REVERSED:
+        raise ValidationError({'status': 'Use the PMS invoice reverse-payments endpoint to reverse existing payments.'})
     booking = Booking.objects.select_for_update().get(pk=booking.pk)
     if (
         booking.status in Booking.PAYMENT_PENDING_STATUSES

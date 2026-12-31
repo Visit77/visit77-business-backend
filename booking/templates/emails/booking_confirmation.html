@@ -130,7 +130,8 @@
                               <tr>
                                 <td
                                   width="48%"
-                                  style="background-color:#f8fafc;border:1px solid #f1f5f9;border-radius:8px;padding:10px 12px">
+                                  valign="top"
+                                  style="vertical-align:top;background-color:#f8fafc;border:1px solid #f1f5f9;border-radius:8px;padding:10px 12px">
                                   <p
                                     style="font-size:11px;line-height:24px;font-weight:700;margin:0 0 4px 0;color:#16a34a;margin-top:0;margin-right:0;margin-bottom:4px;margin-left:0">
                                     ✓ CHECK-IN
@@ -149,15 +150,21 @@
                                 <td width="4%"></td>
                                 <td
                                   width="48%"
-                                  style="background-color:#f8fafc;border:1px solid #f1f5f9;border-radius:8px;padding:10px 12px">
+                                  valign="top"
+                                  style="vertical-align:top;background-color:#f8fafc;border:1px solid #f1f5f9;border-radius:8px;padding:10px 12px">
                                   <p
                                     style="font-size:11px;line-height:24px;font-weight:700;margin:0 0 4px 0;color:#dc2626;margin-top:0;margin-right:0;margin-bottom:4px;margin-left:0">
                                     {% if is_hourly %}STAY{% else %}✕ CHECK-OUT{% endif %}
                                   </p>
                                   <p
                                     style="font-size:13px;line-height:24px;font-weight:700;color:#0f172a;margin:0;margin-top:0;margin-bottom:0;margin-left:0;margin-right:0">
-                                    {% if is_hourly %}{{ stay_label }}{% else %}{{ check_out_date }}{% endif %}
+                                    {% if is_hourly %}{{ stay_time_range }}{% else %}{{ check_out_date }}{% endif %}
                                   </p>
+                                  {% if is_hourly %}
+                                    <p style="font-size:13px;line-height:24px;font-weight:700;color:#0f172a;margin:4px 0 0">
+                                      {{ stay_type_label }}
+                                    </p>
+                                  {% endif %}
                                   {% if check_out_time and not is_hourly %}
                                     <p
                                       style="font-size:11px;line-height:24px;color:#64748b;margin:0;margin-top:0;margin-bottom:0;margin-left:0;margin-right:0">

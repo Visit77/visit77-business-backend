@@ -214,7 +214,7 @@ def build_booking_confirmation_context(booking, primary_guest):
     }
 
     if hourly:
-        context.update({key: hourly[key] for key in ("check_in_date", "check_in_time", "room_details", "stay_label")})
+        context.update({key: hourly[key] for key in ("check_in_date", "check_in_time", "room_details", "stay_label", "stay_time_range", "stay_type_label")})
     return context
 
 
@@ -242,7 +242,7 @@ def send_booking_confirmation_email(booking, recipient_email=None):
     room_section = f"\n\n{room_summary}" if room_summary else ""
 
     hourly = hourly_confirmation_details(booking)
-    timing = (f"Check-in: {hourly['check_in']}\n\nStay: {hourly['stay_label']}" if hourly
+    timing = (f"Check-in: {hourly['check_in']}\n\nStay: {hourly['stay_text']}" if hourly
               else f"Check-in: {booking.check_in}\n\nCheck-out: {booking.check_out}")
     message = f"""
 Booking Confirmation with VISIT 77

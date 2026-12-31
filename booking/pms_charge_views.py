@@ -275,3 +275,33 @@ class PMSSettleSelectedView(APIView):
                 'payment_section': payment_section(booking, request)}
         return success(idempotent_operation(booking, request.headers.get('Idempotency-Key'),
             dict(data, operation='settle_selected'), settle))
+
+
+class PMSInvoiceReversePaymentsView(APIView):
+    permission_classes = [HasBookingAdminKey]
+    business_scoped = True
+
+    @transaction.atomic
+    def post(self, request, booking_id, invoice_id):
+        booking = scoped_booking(request, booking_id)
+        class Input(serializers.Serializer):
+            reason = serializers.CharField(max_length=1000, allow_blank=False)
+        serializer = Input(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        def reverse():
+            from booking.pms_payment_reversal import reverse_invoice_payments
+            from booking.serializers import InvoiceSerializer, PaymentSerializer
+            from booking.views import _core_user_id
+            invoice = get_object_or_404(Invoice.objects.select_for_update(), pk=invoice_id, booking=booking)
+            payments, amount = reverse_invoice_payments(booking, invoice, data['reason'], _core_user_id(request))
+            booking.refresh_from_db()
+            invoice.refresh_from_db()
+            return {'booking_id': str(booking.pk), 'invoice_id': str(invoice.pk),
+                'reversed_amount': amount, 'payment_status': 'unpaid',
+                'booking_amount_paid': booking.amount_paid,
+                'invoice': InvoiceSerializer(invoice, context={'request': request}).data,
+                'reversed_payments': PaymentSerializer(payments, many=True, context={'request': request}).data,
+                'payment_section': payment_section(booking, request)}
+        return success(idempotent_operation(booking, request.headers.get('Idempotency-Key'),
+            {'operation': 'reverse_invoice_payments', 'invoice_id': str(invoice_id), **data}, reverse))

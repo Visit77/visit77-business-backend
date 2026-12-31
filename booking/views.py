@@ -895,6 +895,7 @@ class AdminReceiptDetailView(APIView):
                 Payment.Status.PAID,
                 Payment.Status.PARTIALLY_REFUNDED,
                 Payment.Status.REFUNDED,
+                Payment.Status.REVERSED,
             }
         ]
         receipts.sort(

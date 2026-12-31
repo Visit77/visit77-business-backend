@@ -1045,3 +1045,13 @@ bookings are excluded. Historical non-confirmation events are retained in the DB
 but hidden; unread counts and mark-all-read follow the visible confirmation feed.
 Legacy category values remain accepted, with non-confirmation categories empty.
 No migration or historical notification backfill is performed.
+
+### Confirmation date and stay layout
+
+Hourly confirmation Check-in now shows only the hotel-local date (no time).
+Email STAY shows the actual local start/end range on the first line, followed by
+`Hourly (2hrs)` on a separate bold line. Day/night use the same layout with
+`Day Stay` or `Night Stay`. SMS/plain-text email use, for example,
+`Check-in: 31 Dec 2026` and `Stay: 1:30 PM – 3:30 PM / Hourly (2hrs)`.
+Guest and merchant copies use the same layout. Ordinary overnight OTA/PMS
+confirmation layout is unchanged.

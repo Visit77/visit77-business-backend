@@ -15,7 +15,10 @@ class HourlyConfirmationDisplayTests(SimpleTestCase):
     def test_hourly_uses_hotel_local_date_time_and_actual_duration(self):
         b=self.booking('hourly', datetime(2026,12,30,2,30,tzinfo=dt_timezone.utc),3)
         d=hourly_confirmation_details(b)
-        self.assertEqual(d['check_in'], '30 Dec 2026, 9 AM')
+        self.assertEqual(d['check_in'], '30 Dec 2026')
+        self.assertEqual(d['check_in_time'], '')
+        self.assertEqual(d['stay_time_range'], '9 AM – 12 PM')
+        self.assertEqual(d['stay_type_label'], 'Hourly (3hrs)')
         self.assertEqual(d['stay_label'], 'Hourly (3 hrs)')
         self.assertEqual(d['room_summary'], 'Room: Deluxe x 2')
 
@@ -23,6 +26,14 @@ class HourlyConfirmationDisplayTests(SimpleTestCase):
         for kind,start,hours,expected in [('day',datetime(2026,12,30,1,30,tzinfo=dt_timezone.utc),10,'Day Stay (8 AM - 6 PM)'),
             ('night',datetime(2026,12,30,12,30,tzinfo=dt_timezone.utc),11,'Night Stay (7 PM - 6 AM)')]:
             self.assertEqual(hourly_confirmation_details(self.booking(kind,start,hours))['stay_label'], expected)
+
+    def test_email_stay_matches_two_hour_afternoon_example(self):
+        b=self.booking('hourly',datetime(2026,12,31,7,tzinfo=dt_timezone.utc),2)
+        details=hourly_confirmation_details(b)
+        self.assertEqual(details['check_in'],'31 Dec 2026')
+        self.assertEqual(details['check_in_time'],'')
+        self.assertEqual(details['stay_time_range'],'1:30 PM – 3:30 PM')
+        self.assertEqual(details['stay_type_label'],'Hourly (2hrs)')
 
     def test_ordinary_booking_keeps_existing_format(self):
         self.assertIsNone(hourly_confirmation_details(SimpleNamespace(source='ota')))
@@ -49,19 +60,20 @@ class HourlyConfirmationMessageTests(TestCase):
         with patch('booking.booking_services.sms.send_custom_sms', return_value=True) as sms:
             self.assertTrue(_send_booking_confirmation_sms(str(booking.pk), 'guest'))
             message = sms.call_args.kwargs['message']
-        self.assertIn('Stay: Hourly (3 hrs)', message)
+        self.assertIn('Stay: 9 AM – 12 PM / Hourly (3hrs)', message)
         self.assertIn('Room: Double x 2', message)
         self.assertIn('Room: Deluxe x 1', message)
         self.assertNotIn('Check-out:', message)
         send_booking_confirmation_email(booking)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertIn('Stay: Hourly (3 hrs)', mail.outbox[0].body)
+        self.assertIn('Stay: 9 AM – 12 PM / Hourly (3hrs)', mail.outbox[0].body)
         self.assertNotIn('Check-out:', mail.outbox[0].body)
         context = build_booking_confirmation_context(booking, SimpleNamespace(name='Guest'))
         self.assertEqual(context['room_charge'], 'MMK 90,000')
         self.assertEqual(context['additional_charges'], 'MMK 0')
         html = render_to_string('emails/booking_confirmation.html', context)
-        self.assertIn('Hourly (3 hrs)', html)
+        self.assertIn('Hourly (3hrs)', html)
+        self.assertIn('9 AM – 12 PM', html)
         self.assertNotIn('CHECK-OUT', html)
         self.assertNotIn('Occupancy (per room)', html)
 
@@ -90,13 +102,13 @@ class HourlyConfirmationMessageTests(TestCase):
             self.assertTrue(process_delivery(sms_job.pk))
         sms.assert_called_once()
         self.assertEqual(sms.call_args.kwargs['phone_no'], '09999999999')
-        self.assertIn('Stay: Hourly (3 hrs)', sms.call_args.kwargs['message'])
+        self.assertIn('Stay: 9 AM – 12 PM / Hourly (3hrs)', sms.call_args.kwargs['message'])
         self.assertNotIn('Check-out:', sms.call_args.kwargs['message'])
         self.assertTrue(process_delivery(email_job.pk))
         self.assertTrue(process_delivery(email_job.pk))
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['hotel@example.com'])
-        self.assertIn('Stay: Hourly (3 hrs)', mail.outbox[0].body)
+        self.assertIn('Stay: 9 AM – 12 PM / Hourly (3hrs)', mail.outbox[0].body)
         sms_job.refresh_from_db(); email_job.refresh_from_db()
         self.assertEqual((sms_job.status, email_job.status), ('sent', 'sent'))
 

@@ -315,7 +315,7 @@ def _send_booking_confirmation_sms(booking_id, recipient_type="all"):
 
     from booking.booking_services.stay_display import hourly_confirmation_details
     hourly = hourly_confirmation_details(booking)
-    timing = (f"Check-in: {hourly['check_in']}\nStay: {hourly['stay_label']}\n" if hourly
+    timing = (f"Check-in: {hourly['check_in']}\nStay: {hourly['stay_text']}\n" if hourly
               else f"Check-in: {booking.check_in:%d %b %Y}\nCheck-out: {booking.check_out:%d %b %Y}\n")
     message = (
         f"Your VISIT 77 booking is confirmed.\n"
