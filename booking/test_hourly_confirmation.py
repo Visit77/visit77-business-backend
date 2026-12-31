@@ -64,3 +64,66 @@ class HourlyConfirmationMessageTests(TestCase):
         self.assertIn('Hourly (3 hrs)', html)
         self.assertNotIn('CHECK-OUT', html)
         self.assertNotIn('Occupancy (per room)', html)
+
+    def make_hourly_booking(self):
+        from booking.test_hourly_multiple_rooms import HourlyMultipleRoomTests
+        from booking.models import Booking
+        f = HourlyMultipleRoomTests(); f.setUp()
+        response = f.post('bookings/', dict(f.selection, contact_name='Guest',
+            contact_phone='09123456789', contact_email='guest@example.com'))
+        self.assertEqual(response.status_code, 201, response.data)
+        booking = Booking.objects.get(pk=response.data['data']['id'])
+        booking.hotel.core_snapshot = {'booking_notification_phone_number': '09999999999',
+            'booking_notification_email': 'hotel@example.com'}
+        booking.hotel.save(update_fields=['core_snapshot'])
+        booking.status = 'confirmed'
+        booking.save(update_fields=['status'])
+        return booking
+
+    def test_hourly_hotel_delivery_sends_sms_email_and_never_resends_sent_jobs(self):
+        from booking.notification_delivery import process_delivery
+        booking = self.make_hourly_booking()
+        sms_job = booking.notification_deliveries.get(channel='sms', recipient_type='hotel')
+        email_job = booking.notification_deliveries.get(channel='email', recipient_type='hotel')
+        with patch('booking.booking_services.sms.send_custom_sms', return_value=True) as sms:
+            self.assertTrue(process_delivery(sms_job.pk))
+            self.assertTrue(process_delivery(sms_job.pk))
+        sms.assert_called_once()
+        self.assertEqual(sms.call_args.kwargs['phone_no'], '09999999999')
+        self.assertIn('Stay: Hourly (3 hrs)', sms.call_args.kwargs['message'])
+        self.assertNotIn('Check-out:', sms.call_args.kwargs['message'])
+        self.assertTrue(process_delivery(email_job.pk))
+        self.assertTrue(process_delivery(email_job.pk))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['hotel@example.com'])
+        self.assertIn('Stay: Hourly (3 hrs)', mail.outbox[0].body)
+        sms_job.refresh_from_db(); email_job.refresh_from_db()
+        self.assertEqual((sms_job.status, email_job.status), ('sent', 'sent'))
+
+    def test_hourly_hotel_contacts_missing_or_same_as_guest_are_skipped(self):
+        from booking.notification_delivery import recipient_for, process_delivery
+        from booking.tasks import _send_booking_confirmation_sms, _send_booking_confirmation_email
+        booking = self.make_hourly_booking()
+        booking.hotel.core_snapshot = {'booking_notification_phone_number': '+959123456789',
+            'booking_notification_email': 'GUEST@EXAMPLE.COM'}
+        booking.hotel.save(update_fields=['core_snapshot'])
+        self.assertEqual(recipient_for(booking, 'sms', 'hotel'), '')
+        self.assertEqual(recipient_for(booking, 'email', 'hotel'), '')
+        with patch('booking.booking_services.sms.send_custom_sms') as sms:
+            self.assertFalse(_send_booking_confirmation_sms(str(booking.pk), 'hotel'))
+        sms.assert_not_called()
+        self.assertFalse(_send_booking_confirmation_email(str(booking.pk), 'hotel'))
+        self.assertEqual(len(mail.outbox), 0)
+        for channel in ('sms', 'email'):
+            job = booking.notification_deliveries.get(channel=channel, recipient_type='hotel')
+            self.assertFalse(process_delivery(job.pk))
+            job.refresh_from_db(); self.assertEqual(job.status, 'skipped')
+        booking.hotel.core_snapshot = {}; booking.hotel.save(update_fields=['core_snapshot'])
+        self.assertEqual(recipient_for(booking, 'sms', 'hotel'), '')
+        self.assertEqual(recipient_for(booking, 'email', 'hotel'), '')
+
+    @override_settings(VISIT77_OTA_NOTIFICATION_EMAIL='ops@example.com')
+    def test_hourly_does_not_use_ota_only_visit77_email(self):
+        from booking.notification_delivery import recipient_for
+        booking = self.make_hourly_booking()
+        self.assertEqual(recipient_for(booking, 'email', 'visit77'), '')

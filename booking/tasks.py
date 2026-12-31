@@ -238,7 +238,7 @@ def _send_booking_confirmation_email(booking_id, recipient_type="all"):
     }
     if (
         recipient_type in {"all", "hotel"}
-        and booking.source == Booking.Source.OTA
+        and booking.source in {Booking.Source.OTA, Booking.Source.HOURLY}
         and hotel_email
         and hotel_email.lower() not in guest_emails
     ):
@@ -273,7 +273,7 @@ def _send_booking_confirmation_email(booking_id, recipient_type="all"):
 def _send_booking_confirmation_sms(booking_id, recipient_type="all"):
     from booking.models import Booking
     from booking.booking_services.email import booking_room_summary
-    from booking.booking_services.sms import send_custom_sms
+    from booking.booking_services.sms import send_custom_sms, normalize_sms_phone_number
 
     booking = (
         Booking.objects
@@ -323,7 +323,7 @@ def _send_booking_confirmation_sms(booking_id, recipient_type="all"):
 
     guest_phone = str(phone_no or "").strip()
     hotel_phone = ""
-    if booking.source == Booking.Source.OTA:
+    if booking.source in {Booking.Source.OTA, Booking.Source.HOURLY}:
         hotel_phone = _hotel_booking_notification_contact(
             booking, "booking_notification_phone_number"
         )
@@ -334,7 +334,7 @@ def _send_booking_confirmation_sms(booking_id, recipient_type="all"):
     if (
         recipient_type in {"all", "hotel"}
         and hotel_phone
-        and hotel_phone != guest_phone
+        and normalize_sms_phone_number(hotel_phone) != normalize_sms_phone_number(guest_phone)
     ):
         recipients.append(hotel_phone)
 

@@ -28,7 +28,7 @@ def recipient_for(booking, channel, role):
     snapshot = booking.hotel.core_snapshot or {}
     if channel == 'email':
         guest = str(booking.contact_email or (primary.email if primary else '') or '').strip()
-        hotel = str(snapshot.get('booking_notification_email') or '').strip() if booking.source == Booking.Source.OTA else ''
+        hotel = str(snapshot.get('booking_notification_email') or '').strip() if booking.source in {Booking.Source.OTA, Booking.Source.HOURLY} else ''
         visit77 = str(getattr(settings, 'VISIT77_OTA_NOTIFICATION_EMAIL', '') or '').strip() if booking.source == Booking.Source.OTA else ''
         guest_addresses = {guest.casefold(), *(str(g.email or '').strip().casefold() for g in guests)}
         if role == 'guest':
@@ -37,7 +37,7 @@ def recipient_for(booking, channel, role):
             return hotel if hotel.casefold() not in guest_addresses else ''
         return visit77 if visit77.casefold() not in guest_addresses | {hotel.casefold()} else ''
     guest = str(booking.contact_phone or (primary.phone if primary else '') or '').strip()
-    hotel = str(snapshot.get('booking_notification_phone_number') or '').strip() if booking.source == Booking.Source.OTA else ''
+    hotel = str(snapshot.get('booking_notification_phone_number') or '').strip() if booking.source in {Booking.Source.OTA, Booking.Source.HOURLY} else ''
     if role == 'guest':
         return guest
     return hotel if normalize_sms_phone_number(hotel) != normalize_sms_phone_number(guest) else ''

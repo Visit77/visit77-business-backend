@@ -997,3 +997,19 @@ This endpoint supports GET/HEAD/OPTIONS only; mutation methods return 405.
 Existing PMS mutation guards still apply to attempts through other PMS endpoints.
 No schema migration or new Beat job is needed. A saved request/response example
 is in the Postman collection folder `PMS - Read-only Hourly Room tab`.
+
+### Hourly confirmation recipients
+
+Confirmed hourly/day/night bookings notify both the guest and the hotel's
+Merchant Verification contacts projected into `hotel.core_snapshot`:
+`booking_notification_phone_number` for SMS and `booking_notification_email`
+for email. Hotel messages use the same hourly Check-in + Stay content as guest
+messages. Missing hotel contacts are skipped. Guest/hotel duplicate email
+addresses (case-insensitive) and phone numbers (normalized Myanmar format) are
+not sent twice. Visit77's OTA-only notification mailbox remains OTA-only.
+
+Existing notification delivery tracking applies: sent deliveries are not resent,
+failed sends are not automatically retried, and missed pending tasks are recovered
+by the existing minute schedule. Historical skipped hotel deliveries are not
+reset or resent automatically. No migration or new Beat schedule is required;
+restart the Booking API and Celery workers after deployment.
